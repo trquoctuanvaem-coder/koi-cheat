@@ -1,0 +1,15 @@
+﻿# Python
+__pycache__/
+*.pyc
+
+# Build output
+dist/
+ios/build/
+ios/KoiCheat.xcodeproj/
+DerivedData/
+*.ipa
+*.xcarchive
+
+# OS
+.DS_Store
+Thumbs.db

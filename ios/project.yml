@@ -1,0 +1,37 @@
+name: KoiCheat
+options:
+  bundleIdPrefix: com.koicheat
+  deploymentTarget:
+    iOS: "15.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+
+targets:
+  KoiCheat:
+    type: application
+    platform: iOS
+    sources:
+      - path: KoiCheat/Sources
+      - path: KoiCheat/ThirdParty/hotd0g
+        includes:
+          - "*.h"
+          - "*.m"
+    dependencies:
+      - sdk: FileProvider.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.koicheat.loader
+        PRODUCT_NAME: KoiCheat
+        INFOPLIST_FILE: KoiCheat/Resources/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: KoiCheat/Sources/KoiCheat-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - "$(SRCROOT)/KoiCheat/ThirdParty/hotd0g"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGNING_ALLOWED: "NO"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: "NO"

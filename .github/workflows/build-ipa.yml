@@ -1,0 +1,66 @@
+name: build-ipa
+
+on:
+  push:
+    paths:
+      - "ios/**"
+      - "tools/**"
+      - "tests/**"
+      - ".github/workflows/build-ipa.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project KoiCheat.xcodeproj \
+            -scheme KoiCheat \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build | tee build.log
+
+      - name: Package unsigned IPA
+        run: |
+          python3 tools/build_ipa.py \
+            --app ios/build/Build/Products/Release-iphoneos/KoiCheat.app \
+            --out dist/KoiCheat-unsigned.ipa
+          python3 tools/build_ipa.py --check dist/KoiCheat-unsigned.ipa
+
+      - name: Build probe payload
+        run: python3 tools/make_probe.py --out dist/probe.koi
+
+      - name: Python unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KoiCheat-ipa
+          path: |
+            dist/KoiCheat-unsigned.ipa
+            dist/probe.koi
+            ios/build.log
+          if-no-files-found: error
