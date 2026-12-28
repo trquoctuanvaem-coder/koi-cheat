@@ -113,7 +113,7 @@ struct DashboardView: View {
                             Image(systemName: "lock.open.fill")
                             Text(model.connected ? "Chạy lại chuỗi hotd0g" : "Thoát sandbox (hotd0g)")
                             Spacer()
-                            if model.busy { ProgressView().color(.white) }
+                            if model.busy { ProgressView().tint(.white) }
                         }
                         .padding(.vertical, 4)
                     }
