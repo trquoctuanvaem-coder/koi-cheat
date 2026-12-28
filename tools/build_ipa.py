@@ -37,6 +37,7 @@ def package(app: Path, out: Path) -> int:
 
     out.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(f"Payload/{app.name}/", b"")
         for item in sorted(app.rglob("*")):
             if item.is_dir():
                 continue
@@ -61,7 +62,11 @@ def check(ipa: Path) -> int:
             print(f"bad CRC entry: {bad}", file=sys.stderr)
             return 1
         names = zf.namelist()
-        apps = [n for n in names if n.startswith("Payload/") and n.endswith(".app/")]
+        apps = sorted({
+            "/".join(n.split("/")[:2]) + "/"
+            for n in names
+            if n.startswith("Payload/") and len(n.split("/")) >= 2 and n.split("/")[1].endswith(".app")
+        })
         if len(apps) != 1:
             print(f"expected one Payload/*.app/, found {apps}", file=sys.stderr)
             return 1
