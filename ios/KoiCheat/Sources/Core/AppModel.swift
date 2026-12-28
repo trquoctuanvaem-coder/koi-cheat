@@ -168,7 +168,9 @@ final class AppModel: ObservableObject {
             }
 
             self.updateState(status: "Đang dò Liên Quân Mobile…", detail: "Tìm container \(SandboxService.targetBundleID).")
-            let containers = SandboxService.scanContainers()
+            let containers = SandboxService.scanContainers { line in
+                self.log(line)
+            }
             self.log("Quét thấy \(containers.count) container")
             guard let target = containers.first(where: { $0.isTarget }) else {
                 self.fail("Không tìm thấy container Liên Quân (\(SandboxService.targetBundleID)). Hãy chắc chắn game đã cài trên máy.")
@@ -177,7 +179,7 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.async { self.targetContainer = target }
             self.log("Khớp mục tiêu: \(target.id)")
 
-            guard SandboxService.ensureGrant(for: target) else {
+            guard SandboxService.ensureGrant(for: target, log: { line in self.log(line) }) else {
                 self.fail("Không có quyền ghi vào container \(target.id).")
                 return
             }

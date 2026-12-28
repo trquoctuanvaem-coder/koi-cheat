@@ -32,6 +32,10 @@ enum Hotd0gBridge {
         normalize(hd_fid_grant(path))
     }
 
+    static func inodeSweep(maxInodes: UInt64 = 1_200_000, seconds: Double = 8.0) -> [String: Any] {
+        normalize(hd_inode_sweep(maxInodes, seconds))
+    }
+
     static func status(_ path: String) -> [String: Any] {
         normalize(hd_status(path))
     }

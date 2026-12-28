@@ -23,30 +23,89 @@ enum SandboxService {
         return (false, "hotd0g kết nối thất bại: \(error.isEmpty ? "không rõ" : error)")
     }
 
-    /// Bước 2: xin sandbox extension cho cả cây Data/Application (PhotosFileProvider traversal).
+    /// Bước 2: xin sandbox extension cho cây Data/Application (PhotosFileProvider → fallback LocalStorage fid).
     static func reachApplications() -> (ok: Bool, detail: String) {
-        let result = Hotd0gBridge.photosGrant(applicationRoot)
-        if result.koiBool("ok") {
-            return (true, "Đã thoát sandbox: mở khoá \(applicationRoot)")
+        let photos = Hotd0gBridge.photosGrant(applicationRoot)
+        let st = Hotd0gBridge.status(applicationRoot)
+        let listable = st.koiBool("listable")
+        let writable = st.koiBool("writable")
+        let entries = (st["entryCount"] as? NSNumber)?.intValue ?? -1
+        let tokCls = photos.koiString("tokenClass")
+
+        if photos.koiBool("ok") && listable && entries > 0 {
+            return (true, "Đã mở khoá Data/Application (photos, \(tokCls), entries=\(entries), w=\(writable ? 1 : 0))")
         }
-        let error = result.koiString("error")
-        return (false, "PhotosFileProvider grant thất bại: \(error.isEmpty ? "không rõ" : error)")
+
+        // Fallback: LocalStorage fid=<inode> (hỗ trợ khi PhotosFileProvider không liệt kê được thư mục con).
+        let fid = Hotd0gBridge.fidGrant(applicationRoot)
+        let st2 = Hotd0gBridge.status(applicationRoot)
+        let list2 = st2.koiBool("listable")
+        let ent2 = (st2["entryCount"] as? NSNumber)?.intValue ?? -1
+        if fid.koiBool("ok") || list2 || photos.koiBool("ok") {
+            return (true, "Mở khoá Data/Application (photos=\(photos.koiBool("ok") ? 1 : 0)/\(tokCls)/e=\(entries), fid=\(fid.koiBool("ok") ? 1 : 0)/e=\(ent2))")
+        }
+
+        let error = photos.koiString("error")
+        let fidErr = fid.koiString("detail")
+        return (false, "Mở khoá thất bại: photos=\(error) | fid=\(fidErr)")
     }
 
-    /// Bước 3: đọc metadata plist của từng container để ánh xạ UUID → bundle id.
-    static func scanContainers() -> [TargetContainer] {
+    /// Bước 3: liệt kê thư mục container (FileManager → hd_list → fsgetpath inode sweep) và đọc metadata plist.
+    static func scanContainers(log: (String) -> Void = { _ in }) -> [TargetContainer] {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: applicationRoot) else { return [] }
+        var dirs: [String] = []
+
+        if let names = try? fm.contentsOfDirectory(atPath: applicationRoot), !names.isEmpty {
+            dirs = names.map { applicationRoot + "/" + $0 }
+            log("FileManager liệt kê \(dirs.count) mục")
+        } else {
+            let listed = Hotd0gBridge.list(applicationRoot)
+            if let entries = listed["entries"] as? [[String: Any]], !entries.isEmpty {
+                dirs = entries.compactMap { $0["path"] as? String }
+                log("hd_list liệt kê \(dirs.count) mục")
+            } else {
+                let errNo = (listed["errnoValue"] as? NSNumber)?.intValue ?? -1
+                log("hd_list trả về 0 mục (errno=\(errNo)), chuyển sang quét inode (fsgetpath)…")
+                let sweep = Hotd0gBridge.inodeSweep(maxInodes: 1_200_000, seconds: 8.0)
+                if let paths = sweep["paths"] as? [[String: Any]] {
+                    var seen = Set<String>()
+                    for item in paths {
+                        guard var p = item["path"] as? String else { continue }
+                        if p.hasPrefix("/var/") { p = "/private" + p }
+                        guard p.hasPrefix(applicationRoot + "/") else { continue }
+                        let rest = String(p.dropFirst((applicationRoot + "/").count))
+                        guard let uuid = rest.split(separator: "/").first,
+                              UUID(uuidString: String(uuid)) != nil else { continue }
+                        let base = applicationRoot + "/" + uuid
+                        if seen.insert(base).inserted { dirs.append(base) }
+                    }
+                    log("inode sweep tìm thấy \(dirs.count) container UUID")
+                }
+            }
+        }
+
         var containers: [TargetContainer] = []
-        for name in names {
-            let base = applicationRoot + "/" + name
+        for base in dirs {
+            let uuid = (base as NSString).lastPathComponent
+            guard UUID(uuidString: uuid) != nil else { continue }
             let metadataPath = base + "/.com.apple.mobile_container_manager.metadata.plist"
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: metadataPath)),
+
+            var data = try? Data(contentsOf: URL(fileURLWithPath: metadataPath))
+            if data == nil {
+                _ = Hotd0gBridge.fidGrant(base)
+                data = try? Data(contentsOf: URL(fileURLWithPath: metadataPath))
+            }
+            if data == nil {
+                let readRes = Hotd0gBridge.read(metadataPath, offset: 0, maxBytes: 65536)
+                if !readRes.data.isEmpty { data = readRes.data }
+            }
+
+            guard let validData = data,
                   let plist = try? PropertyListSerialization.propertyList(
-                      from: data, options: [], format: nil) as? [String: Any],
+                      from: validData, options: [], format: nil) as? [String: Any],
                   let bundleID = plist["MCMMetadataIdentifier"] as? String
             else { continue }
-            containers.append(TargetContainer(id: name, path: base, bundleID: bundleID))
+            containers.append(TargetContainer(id: uuid, path: base, bundleID: bundleID))
         }
         return containers.sorted {
             if $0.isTarget != $1.isTarget { return $0.isTarget }
@@ -54,11 +113,19 @@ enum SandboxService {
         }
     }
 
-    /// Bảo đảm container cụ thể đọc/ghi được; nếu chưa thì xin thêm grant theo path.
-    static func ensureGrant(for container: TargetContainer) -> Bool {
+    /// Bảo đảm container cụ thể đọc/ghi được; thử photosGrant trước rồi fallback fidGrant.
+    static func ensureGrant(for container: TargetContainer, log: (String) -> Void = { _ in }) -> Bool {
         let before = Hotd0gBridge.status(container.path)
-        if before.koiBool("readable") && before.koiBool("listable") { return true }
-        let result = Hotd0gBridge.photosGrant(container.path)
-        return result.koiBool("ok")
+        if before.koiBool("readable") && before.koiBool("writable") { return true }
+
+        let p = Hotd0gBridge.photosGrant(container.path)
+        let st1 = Hotd0gBridge.status(container.path)
+        log("grant photos \(container.id.prefix(8)): ok=\(p.koiBool("ok")) r=\(st1.koiBool("readable")) w=\(st1.koiBool("writable"))")
+        if st1.koiBool("readable") && st1.koiBool("writable") { return true }
+
+        let f = Hotd0gBridge.fidGrant(container.path)
+        let st2 = Hotd0gBridge.status(container.path)
+        log("grant fid \(container.id.prefix(8)): ok=\(f.koiBool("ok")) r=\(st2.koiBool("readable")) w=\(st2.koiBool("writable"))")
+        return st2.koiBool("readable") && st2.koiBool("writable")
     }
 }
