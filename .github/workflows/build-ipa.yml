@@ -10,8 +10,12 @@ on:
   workflow_dispatch:
 
 jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - name: Checkout
