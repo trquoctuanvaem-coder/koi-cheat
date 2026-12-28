@@ -27,6 +27,8 @@ class Asm:
         self.fixups: list[tuple[int, str]] = []
 
     def label(self, name: str) -> None:
+        if name in self.labels:
+            raise ValueError(f"duplicate label: {name}")
         self.labels[name] = len(self.ins)
 
     def emit(self, name: str, arg: int = 0) -> int:

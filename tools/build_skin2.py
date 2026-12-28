@@ -13,6 +13,7 @@ Sinh: dist/HeroSkin_2.<tag>.bytes
 """
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -324,7 +325,8 @@ def main() -> int:
         ported.append((tname + "." + mname, len(mdef.insns), len(mdef.ehs)))
 
     add_test_hook2(dst)
-    add_live_skin_hook(dst)
+    if os.environ.get("KOI_LIVE_SKIN") == "1":
+        add_live_skin_hook(dst)
 
     plain = ifix_writer.serialize(dst)
     b2 = ic.parse(plain)
