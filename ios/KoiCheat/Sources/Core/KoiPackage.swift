@@ -47,6 +47,12 @@ struct KoiPackage {
 
     static let magic = Data("KOIPKG1\u{0}".utf8)
 
+    init(url: URL, manifest: KoiManifest, blobs: [Data]) {
+        self.url = url
+        self.manifest = manifest
+        self.blobs = blobs
+    }
+
     init(url: URL) throws {
         let data = try Data(contentsOf: url)
         self = try KoiPackage.decode(data: data, url: url)
