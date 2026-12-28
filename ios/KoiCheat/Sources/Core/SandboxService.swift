@@ -36,7 +36,6 @@ enum SandboxService {
             return (true, "Đã mở khoá Data/Application (photos, \(tokCls), entries=\(entries), w=\(writable ? 1 : 0))")
         }
 
-        // Fallback: LocalStorage fid=<inode> (hỗ trợ khi PhotosFileProvider không liệt kê được thư mục con).
         let fid = Hotd0gBridge.fidGrant(applicationRoot)
         let st2 = Hotd0gBridge.status(applicationRoot)
         let list2 = st2.koiBool("listable")
@@ -50,7 +49,7 @@ enum SandboxService {
         return (false, "Mở khoá thất bại: photos=\(error) | fid=\(fidErr)")
     }
 
-    /// Bước 3: liệt kê thư mục container (FileManager → hd_list → fsgetpath inode sweep) và đọc metadata plist.
+    /// Bước 3: liệt kê thư mục container và nhận diện Liên Quân qua marker tệp thực tế (iOS 18+/26+ ẩn metadata.plist).
     static func scanContainers(log: (String) -> Void = { _ in }) -> [TargetContainer] {
         let fm = FileManager.default
         var dirs: [String] = []
@@ -84,28 +83,33 @@ enum SandboxService {
             }
         }
 
+        let targetMarkers = [
+            "Library/Preferences/\(targetBundleID).plist",
+            "Library/Caches/\(targetBundleID)",
+            "Library/Saved Application State/\(targetBundleID).savedState",
+            "Documents/Resources/1.64.1/Thanos"
+        ]
+
         var containers: [TargetContainer] = []
         for base in dirs {
             let uuid = (base as NSString).lastPathComponent
             guard UUID(uuidString: uuid) != nil else { continue }
+
+            // 1) Kiểm tra nhanh dấu hiệu nhận diện trực tiếp của Liên Quân (không cần metadata.plist)
+            if let hit = targetMarkers.first(where: { fm.fileExists(atPath: base + "/" + $0) }) {
+                log("Khớp Liên Quân [\(uuid.prefix(8))] qua \(hit)")
+                containers.append(TargetContainer(id: uuid, path: base, bundleID: targetBundleID))
+                continue
+            }
+
+            // 2) Fallback: đọc metadata plist nếu tồn tại
             let metadataPath = base + "/.com.apple.mobile_container_manager.metadata.plist"
-
-            var data = try? Data(contentsOf: URL(fileURLWithPath: metadataPath))
-            if data == nil {
-                _ = Hotd0gBridge.fidGrant(base)
-                data = try? Data(contentsOf: URL(fileURLWithPath: metadataPath))
+            if let data = try? Data(contentsOf: URL(fileURLWithPath: metadataPath)),
+               let plist = try? PropertyListSerialization.propertyList(
+                   from: data, options: [], format: nil) as? [String: Any],
+               let bundleID = plist["MCMMetadataIdentifier"] as? String {
+                containers.append(TargetContainer(id: uuid, path: base, bundleID: bundleID))
             }
-            if data == nil {
-                let readRes = Hotd0gBridge.read(metadataPath, offset: 0, maxBytes: 65536)
-                if !readRes.data.isEmpty { data = readRes.data }
-            }
-
-            guard let validData = data,
-                  let plist = try? PropertyListSerialization.propertyList(
-                      from: validData, options: [], format: nil) as? [String: Any],
-                  let bundleID = plist["MCMMetadataIdentifier"] as? String
-            else { continue }
-            containers.append(TargetContainer(id: uuid, path: base, bundleID: bundleID))
         }
         return containers.sorted {
             if $0.isTarget != $1.isTarget { return $0.isTarget }
