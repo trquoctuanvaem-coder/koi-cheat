@@ -94,6 +94,7 @@ def check(ipa: Path) -> int:
         print(f"  bundle id: {plist.get('CFBundleIdentifier')}")
         print(f"  version:   {plist.get('CFBundleShortVersionString')} ({plist.get('CFBundleVersion')})")
         print(f"  exe:       {exe_name}  magic={magic.hex()}")
+        print(f"  assets:    Assets.car={'yes' if (root + 'Assets.car') in names else 'no'}  icon={plist.get('CFBundleIconName')}")
         print(f"  sha256:    {hashlib.sha256(ipa.read_bytes()).hexdigest()}")
     return 0
 

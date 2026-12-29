@@ -16,6 +16,7 @@ targets:
     platform: iOS
     sources:
       - path: KoiCheat/Sources
+      - path: KoiCheat/Resources/Assets.xcassets
       - path: KoiCheat/Resources/koicheat.koi
         buildPhase: resources
       - path: KoiCheat/ThirdParty/hotd0g
@@ -29,6 +30,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.koicheat.loader
         PRODUCT_NAME: KoiCheat
         INFOPLIST_FILE: KoiCheat/Resources/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_OBJC_BRIDGING_HEADER: KoiCheat/Sources/KoiCheat-Bridging-Header.h
         HEADER_SEARCH_PATHS:
           - "$(SRCROOT)/KoiCheat/ThirdParty/hotd0g"

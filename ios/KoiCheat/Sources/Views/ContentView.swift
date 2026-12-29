@@ -1,79 +1,66 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Palette (Obsidian & Brushed Silver)
+// MARK: - Palette (Hỏa Hoa & Sharingan Crimson Glass)
 
-private enum KoiPalette {
-    static let bg = Color(red: 0.027, green: 0.031, blue: 0.043)          // #07080B
-    static let surface = Color(red: 0.067, green: 0.078, blue: 0.102)     // #11141A
-    static let surfaceSoft = Color(red: 0.094, green: 0.110, blue: 0.141) // #181C24
-    static let silverHi = Color(red: 0.910, green: 0.933, blue: 0.961)    // #E8EEF5
-    static let silverMid = Color(red: 0.745, green: 0.788, blue: 0.843)   // #BEC9D7
-    static let silverMuted = Color(red: 0.561, green: 0.608, blue: 0.678) // #8F9BAD
-    static let border = Color.white.opacity(0.11)
-    static let activeGreen = Color(red: 0.290, green: 0.871, blue: 0.502) // #4ADE80
-    static let dangerRed = Color(red: 0.973, green: 0.443, blue: 0.443)   // #F87171
+private enum CrimsonPalette {
+    static let bg = Color(red: 0.031, green: 0.012, blue: 0.016)            // #080304
+    static let cardFill = Color(red: 0.082, green: 0.035, blue: 0.039)      // #15090A
+    static let cardBorder = Color(red: 0.855, green: 0.431, blue: 0.196)    // #DA6E32
+    static let pillBg = Color(red: 0.180, green: 0.075, blue: 0.063)        // #2E1310
+    static let pillBusyBg = Color(red: 0.255, green: 0.133, blue: 0.071)    // #412212
+    static let accentAmber = Color(red: 0.906, green: 0.616, blue: 0.349)   // #E79D59
+    static let accentFire = Color(red: 0.937, green: 0.337, blue: 0.165)    // #EF562A
+    static let accentCrimson = Color(red: 0.784, green: 0.133, blue: 0.133) // #C82222
+    static let accentGold = Color(red: 0.988, green: 0.776, blue: 0.247)    // #FCC63F
+    static let textPrimary = Color(red: 0.976, green: 0.949, blue: 0.937)   // #F9F2EF
+    static let textSecondary = Color(red: 0.678, green: 0.592, blue: 0.584) // #AD9795
+    static let textMuted = Color(red: 0.482, green: 0.420, blue: 0.420)     // #7B6B6B
+    static let activeGreen = Color(red: 0.290, green: 0.871, blue: 0.502)   // #4ADE80
+    static let runningOrange = Color(red: 0.961, green: 0.620, blue: 0.259) // #F59E42
+    static let dangerRed = Color(red: 0.973, green: 0.443, blue: 0.443)     // #F87171
+    static let divider = Color.white.opacity(0.08)
 }
 
-// MARK: - Main Single-Screen View (V2 Minimal One-Tap Style)
+// MARK: - Main Single-Screen View (Hỏa Hoa & Sharingan Theme)
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @State private var showLogs = false
+    @State private var burstOriginTime: TimeInterval = 0
 
     var body: some View {
         NavigationView {
             ZStack {
-                // Deep obsidian backdrop with subtle brushed-silver radial sheen
-                KoiPalette.bg.ignoresSafeArea()
-                RadialGradient(
-                    colors: [KoiPalette.silverMid.opacity(0.11), Color.clear],
-                    center: .top,
-                    startRadius: 10,
-                    endRadius: 340
+                CrimsonPalette.bg.ignoresSafeArea()
+
+                // Ambient firelight glow + rising ember particles + shockwave rings
+                FireEmberOverlay(
+                    isBusy: model.busy,
+                    isActivated: model.hasAppliedTx,
+                    burstOriginTime: burstOriginTime
                 )
                 .ignoresSafeArea()
 
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 22) {
-                        headerSection
-                        targetCard
-                        statusCard
-                        guideCard
-                        if let error = model.lastError {
-                            errorCard(error)
+                    VStack(spacing: 18) {
+                        heroBanner
+
+                        VStack(spacing: 16) {
+                            targetCard
+                            activityStatusCard
+                            if let error = model.lastError {
+                                errorCard(error)
+                            }
                         }
-                        Text("Gói dữ liệu đã gắn sẵn trong ứng dụng. Không cần nhập tệp .koi bên ngoài.")
-                            .font(.footnote)
-                            .foregroundColor(KoiPalette.silverMuted)
-                            .padding(.horizontal, 4)
+                        .padding(.horizontal, 18)
+                        .padding(.top, -16)
+                        .padding(.bottom, 24)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 14)
-                    .padding(.bottom, 28)
                 }
+                .ignoresSafeArea(edges: .top)
             }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    Text("KoiCheat")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(KoiPalette.silverHi)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button {
-                        showLogs = true
-                    } label: {
-                        Image(systemName: "doc.text.magnifyingglass")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(KoiPalette.silverHi)
-                            .frame(width: 36, height: 36)
-                            .background(KoiPalette.surfaceSoft, in: Circle())
-                            .overlay(Circle().stroke(KoiPalette.border, lineWidth: 1))
-                    }
-                    .accessibilityLabel("Nhật ký")
-                }
-            }
+            .navigationBarHidden(true)
             .safeAreaInset(edge: .bottom) {
                 bottomDock
             }
@@ -86,279 +73,617 @@ struct ContentView: View {
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Sections
+    // MARK: - Hero Banner (Hỏa Hoa + Sharingan Avatar)
 
-    private var headerSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(statusDotColor)
-                    .frame(width: 8, height: 8)
-                Text("SILVER EDITION · 1.64.1")
-                    .font(.caption2.weight(.bold))
-                    .tracking(1.1)
-                    .foregroundColor(KoiPalette.silverMid)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(KoiPalette.surface, in: Capsule())
-            .overlay(Capsule().stroke(KoiPalette.border, lineWidth: 1))
-
-            Text("KoiCheat")
-                .font(.system(size: 34, weight: .bold, design: .default))
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [.white, KoiPalette.silverMid],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+    private var heroBanner: some View {
+        GeometryReader { geo in
+            let w = geo.size.width
+            ZStack(alignment: .bottomLeading) {
+                Image("FlowerHero")
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: w, height: 296)
+                    .clipped()
+                    .overlay(
+                        LinearGradient(
+                            colors: [
+                                Color.black.opacity(0.28),
+                                Color.clear,
+                                CrimsonPalette.bg.opacity(0.55),
+                                CrimsonPalette.bg
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
                     )
-                )
+                    .overlay(
+                        // Subtle extra fiery glow during activation
+                        CrimsonPalette.accentFire
+                            .opacity(model.busy ? 0.14 : (model.hasAppliedTx ? 0.06 : 0.0))
+                            .animation(.easeInOut(duration: 0.45), value: model.busy)
+                    )
 
-            Text("Menu ESP & All-Hero Skin tích hợp sẵn")
-                .font(.subheadline)
-                .foregroundColor(KoiPalette.silverMuted)
+                // Top-right search/log button (positioned safely below status bar)
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button {
+                            showLogs = true
+                        } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(CrimsonPalette.textPrimary)
+                                .frame(width: 40, height: 40)
+                                .background(Color.black.opacity(0.45), in: Circle())
+                                .overlay(
+                                    Circle()
+                                        .stroke(CrimsonPalette.cardBorder.opacity(0.55), lineWidth: 1)
+                                )
+                        }
+                        .accessibilityLabel("Nhật ký")
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, max(geo.safeAreaInsets.top + 8, 52))
+                    Spacer()
+                }
+
+                // Bottom-left app identity (Sharingan avatar + KoiCheat title)
+                HStack(spacing: 12) {
+                    Image("SharinganAvatar")
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: 48, height: 48)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .stroke(CrimsonPalette.cardBorder.opacity(0.65), lineWidth: 1)
+                        )
+                        .shadow(color: CrimsonPalette.accentCrimson.opacity(0.55), radius: 10, x: 0, y: 2)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("KoiCheat")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(.white)
+                            .shadow(color: .black.opacity(0.65), radius: 4, x: 0, y: 1)
+
+                        Text("Liên Quân Mobile")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(CrimsonPalette.textPrimary.opacity(0.85))
+                            .shadow(color: .black.opacity(0.65), radius: 3, x: 0, y: 1)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 28)
+            }
         }
+        .frame(height: 296)
     }
+
+    // MARK: - Target Card (Ẩn toàn bộ thông tin gói .koi)
 
     private var targetCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("MỤC TIÊU")
-                        .font(.caption2.weight(.semibold))
-                        .tracking(0.8)
-                        .foregroundColor(KoiPalette.silverMuted)
-                    Text(SandboxService.targetBundleID)
-                        .font(.system(.callout, design: .monospaced).weight(.medium))
-                        .foregroundColor(KoiPalette.silverHi)
-                        .textSelection(.enabled)
-                }
+            HStack(alignment: .center) {
+                Text("Mục tiêu")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(CrimsonPalette.accentAmber)
                 Spacer()
                 stateBadge
             }
 
-            Rectangle()
-                .fill(KoiPalette.border)
-                .frame(height: 1)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(SandboxService.targetBundleID)
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(CrimsonPalette.textPrimary)
+                    .textSelection(.enabled)
 
-            HStack(spacing: 10) {
-                Image(systemName: "shippingbox.fill")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundColor(KoiPalette.silverHi)
-                    .frame(width: 32, height: 32)
-                    .background(KoiPalette.surfaceSoft, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Gói tích hợp")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(KoiPalette.silverHi)
-                    Text(model.packageSummary)
-                        .font(.caption2)
-                        .foregroundColor(KoiPalette.silverMuted)
-                }
-                Spacer()
-                Image(systemName: model.bundledPackage != nil ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                    .foregroundColor(model.bundledPackage != nil ? KoiPalette.silverHi : KoiPalette.dangerRed)
+                Text(model.detail)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(CrimsonPalette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+
+            // Sleek crimson-to-gold progress bar
+            GeometryReader { geo in
+                let fullW = max(1, geo.size.width)
+                let fillW = fullW * min(max(model.activationProgress, 0), 1)
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.10))
+                        .frame(height: 4.5)
+
+                    if fillW > 0 {
+                        Capsule()
+                            .fill(
+                                LinearGradient(
+                                    colors: [
+                                        CrimsonPalette.accentCrimson,
+                                        CrimsonPalette.accentFire,
+                                        CrimsonPalette.accentGold
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .frame(width: fillW, height: 4.5)
+                            .shadow(color: CrimsonPalette.accentFire.opacity(0.6), radius: 5, x: 0, y: 0)
+                            .animation(.easeInOut(duration: 0.45), value: model.activationProgress)
+                    }
+                }
+            }
+            .frame(height: 6)
+            .padding(.top, 2)
         }
-        .padding(16)
-        .background(KoiPalette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(18)
+        .background(
+            CrimsonPalette.cardFill.opacity(0.86),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(KoiPalette.border, lineWidth: 1)
+                .stroke(CrimsonPalette.cardBorder.opacity(0.45), lineWidth: 1)
         )
     }
 
-    private var statusCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: statusIconName)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(statusDotColor)
-                Text(model.status)
-                    .font(.headline)
-                    .foregroundColor(KoiPalette.silverHi)
-                Spacer()
+    private var stateBadge: some View {
+        let isDone = model.hasAppliedTx && !model.busy
+        let isErr = model.lastError != nil && !model.busy
+        let label: String = {
+            if model.busy { return "Đang xử lý" }
+            if isDone { return "Đã kích hoạt" }
+            if isErr { return "Chưa hoàn tất" }
+            return "Chờ kích hoạt"
+        }()
+        let dotColor: Color = {
+            if model.busy { return CrimsonPalette.accentAmber }
+            if isDone { return CrimsonPalette.activeGreen }
+            if isErr { return CrimsonPalette.dangerRed }
+            return CrimsonPalette.textSecondary
+        }()
+        let bgColor: Color = model.busy ? CrimsonPalette.pillBusyBg : CrimsonPalette.pillBg
+
+        return HStack(spacing: 6) {
+            if model.busy {
+                Image(systemName: "sun.max.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(CrimsonPalette.textPrimary)
+            } else {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 7, height: 7)
+                    .shadow(color: dotColor.opacity(0.7), radius: 3)
+            }
+            Text(label)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundColor(CrimsonPalette.textPrimary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(bgColor.opacity(0.92), in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(
+                    (model.busy ? CrimsonPalette.accentAmber : CrimsonPalette.cardBorder).opacity(0.50),
+                    lineWidth: 1
+                )
+        )
+    }
+
+    // MARK: - Activity Status Card (Trạng thái hoạt động)
+
+    private var activityStatusCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Trạng thái hoạt động")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(CrimsonPalette.accentAmber)
+
+            VStack(spacing: 0) {
                 if model.busy {
-                    ProgressView()
-                        .tint(.white)
-                        .accessibilityLabel("Đang xử lý")
+                    statusRow(
+                        dotColor: model.activationStep > 1 ? CrimsonPalette.activeGreen : CrimsonPalette.runningOrange,
+                        title: "Tìm vùng dữ liệu trò chơi",
+                        value: model.activationStep > 1 ? "Hoàn tất" : "Đang chạy...",
+                        valueColor: model.activationStep > 1 ? CrimsonPalette.activeGreen : CrimsonPalette.runningOrange
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: model.activationStep > 2
+                            ? CrimsonPalette.activeGreen
+                            : (model.activationStep == 2 ? CrimsonPalette.runningOrange : CrimsonPalette.textMuted),
+                        title: "Áp dụng hiệu ứng và giao diện",
+                        value: model.activationStep > 2
+                            ? "Hoàn tất"
+                            : (model.activationStep == 2 ? "Đang chạy..." : "Chờ"),
+                        valueColor: model.activationStep > 2
+                            ? CrimsonPalette.activeGreen
+                            : (model.activationStep == 2 ? CrimsonPalette.runningOrange : CrimsonPalette.textMuted)
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: model.activationStep >= 3 ? CrimsonPalette.runningOrange : CrimsonPalette.textMuted,
+                        title: "Hoàn tất kích hoạt",
+                        value: model.activationStep >= 3 ? "Đang chạy..." : "Chờ",
+                        valueColor: model.activationStep >= 3 ? CrimsonPalette.runningOrange : CrimsonPalette.textMuted
+                    )
+                } else if model.hasAppliedTx {
+                    statusRow(
+                        dotColor: CrimsonPalette.activeGreen,
+                        title: "Kết nối trò chơi",
+                        value: "Hoàn tất",
+                        valueColor: CrimsonPalette.activeGreen
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: CrimsonPalette.activeGreen,
+                        title: "Đồng bộ giao diện & cấu hình",
+                        value: "Hoàn tất",
+                        valueColor: CrimsonPalette.activeGreen
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: CrimsonPalette.runningOrange,
+                        title: "Hiệu ứng hoạt động",
+                        value: "Đang bật",
+                        valueColor: CrimsonPalette.runningOrange
+                    )
+                } else {
+                    statusRow(
+                        dotColor: CrimsonPalette.textMuted,
+                        title: "Kết nối trò chơi",
+                        value: "Chờ",
+                        valueColor: CrimsonPalette.textMuted
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: CrimsonPalette.textMuted,
+                        title: "Đồng bộ giao diện & cấu hình",
+                        value: "Chờ",
+                        valueColor: CrimsonPalette.textMuted
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: CrimsonPalette.textMuted,
+                        title: "Hiệu ứng hoạt động",
+                        value: "Chưa bật",
+                        valueColor: CrimsonPalette.textMuted
+                    )
                 }
             }
-
-            Text(model.detail)
-                .font(.subheadline)
-                .foregroundColor(KoiPalette.silverMuted)
-                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
+        .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KoiPalette.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(
+            CrimsonPalette.cardFill.opacity(0.84),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(KoiPalette.border, lineWidth: 1)
+                .stroke(CrimsonPalette.cardBorder.opacity(0.42), lineWidth: 1)
         )
     }
 
-    private var guideCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("HƯỚNG DẪN NHANH")
-                .font(.caption2.weight(.semibold))
-                .tracking(0.8)
-                .foregroundColor(KoiPalette.silverMuted)
-
-            guideRow("1.circle.fill", "Đóng hẳn Liên Quân Mobile trước khi Kích hoạt hoặc Khôi phục.")
-            guideRow("2.circle.fill", "Nhấn Kích hoạt, chờ báo hoàn tất rồi mở lại game.")
-            guideRow("3.circle.fill", "Bật/tắt ESP và chọn trang phục ngay trong menu nổi của game.")
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KoiPalette.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(KoiPalette.border, lineWidth: 1)
-        )
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(CrimsonPalette.divider)
+            .frame(height: 1)
+            .padding(.vertical, 14)
     }
 
-    private func guideRow(_ icon: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundColor(KoiPalette.silverMid)
-                .padding(.top, 1)
-            Text(text)
-                .font(.subheadline)
-                .foregroundColor(KoiPalette.silverMid)
-                .fixedSize(horizontal: false, vertical: true)
+    private func statusRow(dotColor: Color, title: String, value: String, valueColor: Color) -> some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 8, height: 8)
+                .shadow(color: dotColor.opacity(0.65), radius: 4)
+
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundColor(CrimsonPalette.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+
+            Spacer(minLength: 8)
+
+            Text(value)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundColor(valueColor)
         }
     }
+
+    // MARK: - Error Card
 
     private func errorCard(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.octagon.fill")
-                .foregroundColor(KoiPalette.dangerRed)
+                .foregroundColor(CrimsonPalette.dangerRed)
                 .padding(.top, 2)
             Text(message)
                 .font(.footnote)
-                .foregroundColor(KoiPalette.dangerRed)
+                .foregroundColor(CrimsonPalette.dangerRed)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(KoiPalette.dangerRed.opacity(0.10), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(CrimsonPalette.dangerRed.opacity(0.11), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(KoiPalette.dangerRed.opacity(0.35), lineWidth: 1)
+                .stroke(CrimsonPalette.dangerRed.opacity(0.40), lineWidth: 1)
         )
     }
 
-    private var stateBadge: some View {
-        let label = model.busy ? "Đang chạy" : (model.hasAppliedTx ? "Đã kích hoạt" : "Chờ")
-        return Text(label)
-            .font(.caption2.weight(.semibold))
-            .foregroundColor(model.hasAppliedTx ? KoiPalette.activeGreen : KoiPalette.silverHi)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(
-                (model.hasAppliedTx ? KoiPalette.activeGreen.opacity(0.14) : KoiPalette.surfaceSoft),
-                in: Capsule()
-            )
-            .overlay(
-                Capsule().stroke(
-                    model.hasAppliedTx ? KoiPalette.activeGreen.opacity(0.45) : KoiPalette.border,
-                    lineWidth: 1
-                )
-            )
-    }
+    // MARK: - Bottom Action Dock
 
     private var bottomDock: some View {
         HStack(spacing: 12) {
             Button {
+                let impact = UIImpactFeedbackGenerator(style: .medium)
+                impact.impactOccurred()
+                burstOriginTime = Date().timeIntervalSinceReferenceDate
                 model.activateOneTap()
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 9) {
                     if model.busy {
                         ProgressView()
-                            .tint(KoiPalette.bg)
+                            .tint(.white)
+                    } else if model.hasAppliedTx {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 18, weight: .bold))
                     } else {
-                        Image(systemName: model.hasAppliedTx ? "checkmark.circle.fill" : "bolt.fill")
-                            .font(.system(size: 16, weight: .bold))
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 17, weight: .bold))
                     }
+
                     Text(primaryButtonTitle)
-                        .font(.headline.weight(.bold))
+                        .font(.system(size: 16, weight: .bold))
                 }
-                .foregroundColor(KoiPalette.bg)
+                .foregroundColor(.white)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
                 .background(
-                    LinearGradient(
-                        colors: model.canActivate
-                            ? [KoiPalette.silverHi, KoiPalette.silverMid]
-                            : [KoiPalette.silverMuted.opacity(0.45), KoiPalette.silverMuted.opacity(0.35)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
+                    primaryButtonGradient,
                     in: RoundedRectangle(cornerRadius: 16, style: .continuous)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Color.white.opacity(model.canActivate ? 0.45 : 0.10), lineWidth: 1)
+                        .stroke(
+                            Color.white.opacity(model.busy ? 0.42 : (model.canActivate || model.hasAppliedTx ? 0.25 : 0.08)),
+                            lineWidth: 1
+                        )
+                )
+                .shadow(
+                    color: (model.busy ? CrimsonPalette.accentGold : CrimsonPalette.accentFire)
+                        .opacity(model.busy ? 0.55 : (model.hasAppliedTx ? 0.30 : 0.40)),
+                    radius: model.busy ? 18 : 12,
+                    x: 0,
+                    y: 4
                 )
             }
             .buttonStyle(.plain)
             .disabled(!model.canActivate)
 
             Button {
+                let impact = UIImpactFeedbackGenerator(style: .light)
+                impact.impactOccurred()
                 model.restoreOneTap()
             } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(model.canRestore ? KoiPalette.silverHi : KoiPalette.silverMuted.opacity(0.4))
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundColor(
+                        model.canRestore
+                            ? CrimsonPalette.accentAmber
+                            : CrimsonPalette.accentAmber.opacity(0.35)
+                    )
                     .frame(width: 54, height: 54)
-                    .background(KoiPalette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .background(
+                        CrimsonPalette.cardFill.opacity(0.92),
+                        in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    )
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(model.canRestore ? KoiPalette.silverMid.opacity(0.55) : KoiPalette.border, lineWidth: 1)
+                            .stroke(
+                                CrimsonPalette.cardBorder.opacity(model.canRestore ? 0.65 : 0.28),
+                                lineWidth: 1
+                            )
                     )
             }
             .buttonStyle(.plain)
             .disabled(!model.canRestore)
             .accessibilityLabel("Khôi phục bản gốc")
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 18)
         .padding(.top, 12)
-        .padding(.bottom, 18)
+        .padding(.bottom, 16)
         .background(
-            KoiPalette.bg.opacity(0.96)
-                .overlay(
-                    Rectangle()
-                        .fill(KoiPalette.border)
-                        .frame(height: 1),
-                    alignment: .top
-                )
+            LinearGradient(
+                colors: [
+                    CrimsonPalette.bg.opacity(0.0),
+                    CrimsonPalette.bg.opacity(0.88),
+                    CrimsonPalette.bg.opacity(0.98)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+        )
+    }
+
+    private var primaryButtonGradient: LinearGradient {
+        if model.busy {
+            return LinearGradient(
+                colors: [
+                    Color(red: 0.949, green: 0.314, blue: 0.259), // blazing coral
+                    Color(red: 0.976, green: 0.518, blue: 0.173), // bright fire orange
+                    Color(red: 0.984, green: 0.753, blue: 0.176)  // golden flare
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        }
+        if model.hasAppliedTx {
+            return LinearGradient(
+                colors: [
+                    Color(red: 0.761, green: 0.145, blue: 0.125),
+                    Color(red: 0.878, green: 0.318, blue: 0.086),
+                    Color(red: 0.918, green: 0.388, blue: 0.078)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        }
+        if model.canActivate {
+            return LinearGradient(
+                colors: [
+                    Color(red: 0.824, green: 0.165, blue: 0.145),
+                    Color(red: 0.922, green: 0.369, blue: 0.118),
+                    Color(red: 0.961, green: 0.588, blue: 0.165)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+        }
+        return LinearGradient(
+            colors: [
+                Color(red: 0.25, green: 0.14, blue: 0.14),
+                Color(red: 0.22, green: 0.12, blue: 0.12)
+            ],
+            startPoint: .leading,
+            endPoint: .trailing
         )
     }
 
     private var primaryButtonTitle: String {
-        if model.busy { return "Đang xử lý…" }
+        if model.busy { return "Đang kích hoạt..." }
         if model.hasAppliedTx { return "Đã kích hoạt" }
         return "Kích hoạt"
     }
+}
 
-    private var statusDotColor: Color {
-        if model.lastError != nil { return KoiPalette.dangerRed }
-        if model.hasAppliedTx { return KoiPalette.activeGreen }
-        return KoiPalette.silverHi
+// MARK: - Fire Ember Particles & Shockwave Rings ("Sóng lửa & Tàn lửa")
+
+private struct FireEmberOverlay: View {
+    let isBusy: Bool
+    let isActivated: Bool
+    let burstOriginTime: TimeInterval
+
+    private struct EmberSeed {
+        let xNorm: Double
+        let phase: Double
+        let speed: Double
+        let radius: Double
+        let sway: Double
+        let warmMix: Double
     }
 
-    private var statusIconName: String {
-        if model.lastError != nil { return "exclamationmark.triangle.fill" }
-        if model.hasAppliedTx { return "checkmark.shield.fill" }
-        return "bolt.shield.fill"
+    private static let seeds: [EmberSeed] = (0..<42).map { i in
+        let f = Double(i)
+        let x = (sin(f * 12.9898 + 1.23) * 43758.5453).truncatingRemainder(dividingBy: 1.0)
+        let p = (sin(f * 78.233 + 4.56) * 19341.1234).truncatingRemainder(dividingBy: 1.0)
+        let s = (sin(f * 39.425 + 2.71) * 28419.6543).truncatingRemainder(dividingBy: 1.0)
+        return EmberSeed(
+            xNorm: abs(x),
+            phase: abs(p),
+            speed: 0.055 + abs(s) * 0.105,
+            radius: 1.2 + Double(i % 4) * 0.65,
+            sway: 10.0 + Double(i % 5) * 4.5,
+            warmMix: Double(i % 3) / 2.0
+        )
+    }
+
+    var body: some View {
+        TimelineView(.animation) { timeline in
+            let now = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { ctx, size in
+                let w = size.width
+                let h = size.height
+
+                // 1) Soft bottom ambient firelight glow
+                let glowPulse = 0.85 + 0.15 * sin(now * (isBusy ? 4.2 : 1.5))
+                let glowAlpha = (isBusy ? 0.38 : (isActivated ? 0.22 : 0.11)) * glowPulse
+                let glowCenter = CGPoint(x: w * 0.44, y: h * 0.92)
+                let glowRect = CGRect(x: -w * 0.2, y: h * 0.48, width: w * 1.4, height: h * 0.62)
+                ctx.fill(
+                    Path(ellipseIn: glowRect),
+                    with: .radialGradient(
+                        Gradient(colors: [
+                            CrimsonPalette.accentFire.opacity(glowAlpha),
+                            CrimsonPalette.accentCrimson.opacity(glowAlpha * 0.55),
+                            Color.clear
+                        ]),
+                        center: glowCenter,
+                        startRadius: 8,
+                        endRadius: w * 0.72
+                    )
+                )
+
+                // 2) Expanding fire shockwave rings when activating ("Sóng lửa")
+                let sinceBurst = now - burstOriginTime
+                if isBusy || (burstOriginTime > 0 && sinceBurst >= 0 && sinceBurst < 2.2) {
+                    let ringOrigin = CGPoint(x: w * 0.43, y: h - 62)
+                    for ringIdx in 0..<3 {
+                        let cycle = isBusy
+                            ? (now * 0.78 + Double(ringIdx) * 0.333).truncatingRemainder(dividingBy: 1.0)
+                            : min(max((sinceBurst - Double(ringIdx) * 0.22) / 1.4, 0.0), 1.0)
+                        if cycle > 0.01 && cycle < 0.99 {
+                            let radius = CGFloat(28.0 + cycle * Double(min(w, h)) * 0.58)
+                            let alpha = (1.0 - cycle) * (isBusy ? 0.52 : 0.38)
+                            let ringRect = CGRect(
+                                x: ringOrigin.x - radius,
+                                y: ringOrigin.y - radius,
+                                width: radius * 2,
+                                height: radius * 2
+                            )
+                            let ringColor = ringIdx == 0
+                                ? CrimsonPalette.accentGold.opacity(alpha)
+                                : CrimsonPalette.accentFire.opacity(alpha * 0.85)
+                            ctx.stroke(
+                                Path(ellipseIn: ringRect),
+                                with: .color(ringColor),
+                                lineWidth: CGFloat(2.2 - cycle * 1.2)
+                            )
+                        }
+                    }
+                }
+
+                // 3) Rising fiery embers with glowing tails ("Tàn lửa")
+                let activeCount = isBusy ? Self.seeds.count : (isActivated ? 28 : 16)
+                let speedMul = isBusy ? 2.35 : (isActivated ? 1.05 : 0.70)
+                let brightMul = isBusy ? 1.0 : (isActivated ? 0.78 : 0.45)
+
+                for i in 0..<activeCount {
+                    let seed = Self.seeds[i]
+                    let progress = (seed.phase + now * seed.speed * speedMul).truncatingRemainder(dividingBy: 1.0)
+                    let y = h * CGFloat(1.04 - progress * 0.78)
+                    let x = w * CGFloat(seed.xNorm) + CGFloat(sin(now * 1.8 + seed.phase * 12.0) * seed.sway)
+                    let fadeIn = min(progress / 0.12, 1.0)
+                    let fadeOut = min((1.0 - progress) / 0.28, 1.0)
+                    let alpha = fadeIn * fadeOut * brightMul * (0.55 + 0.45 * sin(now * 6.0 + Double(i)))
+
+                    let r = CGFloat(seed.radius * (isBusy ? 1.25 : 1.0))
+                    let sparkColor: Color = seed.warmMix > 0.6
+                        ? CrimsonPalette.accentGold
+                        : (seed.warmMix > 0.25 ? CrimsonPalette.accentFire : CrimsonPalette.textPrimary)
+
+                    // Tiny glowing streak tail
+                    var tail = Path()
+                    tail.move(to: CGPoint(x: x, y: y))
+                    let tailDx = CGFloat(sin(seed.phase * 8.0) * 3.5)
+                    let tailDy: CGFloat = isBusy ? 12.0 : 7.0
+                    tail.addLine(to: CGPoint(x: x - tailDx, y: y + tailDy))
+                    ctx.stroke(tail, with: .color(sparkColor.opacity(alpha * 0.48)), lineWidth: max(0.8, r * 0.55))
+
+                    // Core glowing ember head
+                    let dot = CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)
+                    ctx.fill(Path(ellipseIn: dot), with: .color(sparkColor.opacity(alpha)))
+                }
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
-// MARK: - Log Sheet
+// MARK: - Log Sheet (Crimson Theme)
 
 private struct LogSheetView: View {
     @EnvironmentObject private var model: AppModel
@@ -372,14 +697,14 @@ private struct LogSheetView: View {
                         ForEach(Array(model.logLines.enumerated()), id: \.offset) { index, line in
                             Text(line)
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundColor(line.contains("LỖI") ? KoiPalette.dangerRed : KoiPalette.silverHi)
+                                .foregroundColor(line.contains("LỖI") ? CrimsonPalette.dangerRed : CrimsonPalette.textPrimary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .id(index)
                         }
                     }
                     .padding(14)
                 }
-                .background(KoiPalette.bg)
+                .background(CrimsonPalette.bg)
                 .onChange(of: model.logLines.count) { count in
                     if count > 0 { proxy.scrollTo(count - 1, anchor: .bottom) }
                 }
@@ -389,7 +714,7 @@ private struct LogSheetView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("Đóng") { dismiss() }
-                        .foregroundColor(KoiPalette.silverHi)
+                        .foregroundColor(CrimsonPalette.accentAmber)
                 }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
                     Button {
@@ -397,7 +722,7 @@ private struct LogSheetView: View {
                     } label: {
                         Image(systemName: "doc.on.doc")
                     }
-                    .foregroundColor(KoiPalette.silverHi)
+                    .foregroundColor(CrimsonPalette.accentAmber)
                     .disabled(model.logLines.isEmpty)
 
                     Button {
@@ -405,7 +730,7 @@ private struct LogSheetView: View {
                     } label: {
                         Image(systemName: "trash")
                     }
-                    .foregroundColor(KoiPalette.silverMuted)
+                    .foregroundColor(CrimsonPalette.textSecondary)
                     .disabled(model.logLines.isEmpty)
                 }
             }

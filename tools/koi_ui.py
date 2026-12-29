@@ -11,13 +11,14 @@ sys.path.insert(0, str(HERE))
 
 class Draw:
     def __init__(self, g, tex_local, m_rect_ctor, m_color_ctor, m_setcolor, m_drawtex,
-                 m_label_style, m_i2s, m_concat, color_map=None):
+                 m_label_style, m_i2s, m_concat, color_map=None, m_drawtex8=None):
         self.g = g
         self.tex = tex_local
         self.m_rect_ctor = m_rect_ctor
         self.m_color_ctor = m_color_ctor
         self.m_setcolor = m_setcolor
         self.m_drawtex = m_drawtex
+        self.m_drawtex8 = m_drawtex8
         self.m_label_style = m_label_style
         self.m_i2s = m_i2s
         self.m_concat = m_concat
@@ -105,6 +106,46 @@ class Draw:
         self.fill_raw(x, ("sub", ("add", y, h), t), w, t)
         self.fill_raw(x, y, t, h)
         self.fill_raw(("sub", ("add", x, w), t), y, t, h)
+
+    def push_color(self, c) -> None:
+        """Push a UnityEngine.Color value onto the VM eval stack (using static cache when available)."""
+        g = self.g
+        if isinstance(c, tuple) and len(c) == 4 and self.color_map:
+            try:
+                key = tuple(float(x) for x in c)
+            except (TypeError, ValueError):
+                key = None
+            if key is not None and key in self.color_map:
+                g.emit("Ldsfld", self.color_map[key])
+                return
+        for x in c:
+            if isinstance(x, tuple):
+                self.val(x)
+            else:
+                g.ldc_r4(float(x))
+        g.newobj(self.m_color_ctor, 4)
+
+    def draw_round(self, x, y, w, h, c, border_w, radius, tex_local=None, tex_static=None) -> None:
+        """GPU rounded rect fill (border_w=0) or border (border_w>0) via GUI.DrawTexture 8-arg."""
+        g = self.g
+        # Ensure GUI.color is pure white so DrawTexture8 color isn't double-tinted by prior labels
+        self.set_color((1.0, 1.0, 1.0, 1.0))
+        for v in (x, y, w, h):
+            self.val(v)
+        g.newobj(self.m_rect_ctor, 4)
+        if tex_static is not None:
+            g.emit("Ldsfld", tex_static)
+        elif tex_local is not None:
+            g.ldloc(tex_local)
+        else:
+            g.ldloc(self.tex)
+        g.ldc_i4(0)          # ScaleMode.StretchToFill
+        g.ldc_i4(1)          # alphaBlend = true
+        g.ldc_r4(0.0)        # imageAspect = 0
+        self.push_color(c)
+        self.val(border_w)
+        self.val(radius)
+        g.call(self.m_drawtex8, 8)
 
     def label(self, x, y, w, h, text: str, style_local: int, c=(1, 1, 1, 1)) -> None:
         g = self.g

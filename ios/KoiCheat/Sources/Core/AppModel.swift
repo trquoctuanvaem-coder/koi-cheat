@@ -1,14 +1,15 @@
 import Foundation
 import SwiftUI
 
-/// Trạng thái & điều phối kích hoạt 1 chạm cho KoiCheat (gói .koi gắn sẵn trong app bundle).
+/// Trạng thái & điều phối kích hoạt 1 chạm cho KoiCheat (dữ liệu tích hợp ẩn trong app bundle).
 final class AppModel: ObservableObject {
     @Published var logLines: [String] = []
     @Published var busy = false
     @Published var connected = false
     @Published var reached = false
-    @Published var status = "Sẵn sàng kích hoạt"
-    @Published var detail = "Gói menu đã tích hợp sẵn trong ứng dụng. Nhấn Kích hoạt để áp dụng."
+    @Published var activationStep: Int = 0   // 0=idle, 1=find data, 2=apply ui/fx, 3=finalize, 4=done
+    @Published var status = "Chờ kích hoạt"
+    @Published var detail = "Sẵn sàng đồng bộ thiết lập vào trò chơi."
     @Published var targetContainer: TargetContainer?
     @Published var bundledPackage: KoiPackage?
     @Published var activeTransaction: TxRecord?
@@ -37,10 +38,16 @@ final class AppModel: ObservableObject {
         !busy && hasAppliedTx
     }
 
-    var packageSummary: String {
-        guard let pkg = bundledPackage else { return "Chưa nạp được gói tích hợp" }
-        let kb = max(1, pkg.totalBytes / 1024)
-        return "\(pkg.manifest.files.count) tệp · \(kb) KB · SHA-256 OK"
+    var activationProgress: CGFloat {
+        if hasAppliedTx && !busy { return 1.0 }
+        if !busy { return 0.0 }
+        switch activationStep {
+        case 1: return 0.36
+        case 2: return 0.68
+        case 3: return 0.90
+        case 4: return 1.0
+        default: return 0.18
+        }
     }
 
     // MARK: - Logging
@@ -66,9 +73,15 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.async { self.logLines.removeAll() }
     }
 
-    private func updateState(busy: Bool? = nil, status: String? = nil, detail: String? = nil) {
+    private func updateState(
+        busy: Bool? = nil,
+        step: Int? = nil,
+        status: String? = nil,
+        detail: String? = nil
+    ) {
         DispatchQueue.main.async {
             if let busy = busy { self.busy = busy }
+            if let step = step { self.activationStep = step }
             if let status = status { self.status = status }
             if let detail = detail { self.detail = detail }
         }
@@ -77,8 +90,9 @@ final class AppModel: ObservableObject {
     private func fail(_ message: String) {
         DispatchQueue.main.async {
             self.lastError = message
-            self.status = "Thao tác chưa hoàn tất"
-            self.detail = "Xem lỗi bên dưới hoặc mở nhật ký để kiểm tra."
+            self.status = "Chưa hoàn tất"
+            self.detail = "Thao tác bị gián đoạn. Kiểm tra chi tiết hoặc nhật ký."
+            self.activationStep = self.hasAppliedTx ? 4 : 0
             self.busy = false
         }
         log("LỖI: \(message)")
@@ -102,17 +116,17 @@ final class AppModel: ObservableObject {
 
     private func loadBundledPackageInternal() {
         guard let url = Bundle.main.url(forResource: "koicheat", withExtension: "koi") else {
-            fail("Không tìm thấy gói koicheat.koi trong bundle ứng dụng.")
+            fail("Thiếu dữ liệu cấu hình tích hợp trong ứng dụng.")
             return
         }
         do {
             let pkg = try KoiPackage(url: url)
-            log("Đã nạp gói tích hợp: \(pkg.manifest.id) (\(pkg.manifest.files.count) tệp, \(pkg.totalBytes) B)")
+            log("Đã nạp dữ liệu tích hợp: \(pkg.manifest.id) (\(pkg.manifest.files.count) tệp, \(pkg.totalBytes) B)")
             DispatchQueue.main.async {
                 self.bundledPackage = pkg
             }
         } catch {
-            fail("Gói tích hợp không hợp lệ: \(error.localizedDescription)")
+            fail("Dữ liệu tích hợp không hợp lệ: \(error.localizedDescription)")
         }
     }
 
@@ -122,11 +136,13 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.async {
             self.activeTransaction = latestApplied
             if latestApplied != nil {
+                self.activationStep = 4
                 self.status = "Đã kích hoạt"
-                self.detail = "Gói menu đang được áp dụng. Mở Liên Quân Mobile để sử dụng hoặc nhấn Khôi phục để gỡ."
+                self.detail = "Đã áp dụng thành công. Sẵn sàng vào trận."
             } else if self.lastError == nil && !self.busy {
+                self.activationStep = 0
                 self.status = "Chờ kích hoạt"
-                self.detail = "Menu chỉ được áp dụng sau khi bạn nhấn Kích hoạt."
+                self.detail = "Sẵn sàng đồng bộ thiết lập vào trò chơi."
             }
         }
     }
@@ -138,8 +154,9 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.async {
             self.busy = true
             self.lastError = nil
-            self.status = "Đang kết nối hotd0g…"
-            self.detail = "Đang xin quyền truy cập Data/Application."
+            self.activationStep = 1
+            self.status = "Đang xử lý"
+            self.detail = "Đang đồng bộ thiết lập vào trò chơi..."
         }
         log("Bắt đầu kích hoạt 1 chạm: \(pkg.manifest.id)")
 
@@ -157,7 +174,7 @@ final class AppModel: ObservableObject {
             }
 
             if !self.reached {
-                self.updateState(status: "Đang mở khoá sandbox…", detail: "Xin quyền truy cập thư mục Data/Application.")
+                self.updateState(step: 1, status: "Đang xử lý", detail: "Đang tìm vùng dữ liệu trò chơi...")
                 let grant = SandboxService.reachApplications()
                 self.log(grant.detail)
                 DispatchQueue.main.async { self.reached = grant.ok }
@@ -167,38 +184,40 @@ final class AppModel: ObservableObject {
                 }
             }
 
-            self.updateState(status: "Đang dò Liên Quân Mobile…", detail: "Tìm container \(SandboxService.targetBundleID).")
+            self.updateState(step: 1, status: "Đang xử lý", detail: "Đang kết nối dữ liệu Liên Quân Mobile...")
             let containers = SandboxService.scanContainers { line in
                 self.log(line)
             }
             self.log("Quét thấy \(containers.count) container")
             guard let target = containers.first(where: { $0.isTarget }) else {
-                self.fail("Không tìm thấy container Liên Quân (\(SandboxService.targetBundleID)). Hãy chắc chắn game đã cài trên máy.")
+                self.fail("Không tìm thấy trò chơi Liên Quân (\(SandboxService.targetBundleID)). Hãy chắc chắn game đã cài trên máy.")
                 return
             }
             DispatchQueue.main.async { self.targetContainer = target }
             self.log("Khớp mục tiêu: \(target.id)")
 
             guard SandboxService.ensureGrant(for: target, log: { line in self.log(line) }) else {
-                self.fail("Không có quyền ghi vào container \(target.id).")
+                self.fail("Không có quyền truy cập vùng dữ liệu trò chơi.")
                 return
             }
 
-            self.updateState(status: "Đang sao lưu & nạp gói…", detail: "Ghi HeroSkin_1.bytes và HeroSkin_2.bytes an toàn.")
+            self.updateState(step: 2, status: "Đang xử lý", detail: "Đang đồng bộ thiết lập vào trò chơi...")
             do {
                 let record = try self.engine.apply(package: pkg, container: target) { line in
                     self.log(line)
                 }
+                self.updateState(step: 3, status: "Đang xử lý", detail: "Đang hoàn tất kích hoạt...")
                 self.log("Kích hoạt xong — tx \(record.id)")
                 DispatchQueue.main.async {
                     self.activeTransaction = record
+                    self.activationStep = 4
                     self.status = "Đã kích hoạt"
-                    self.detail = "Nạp thành công. Mở Liên Quân Mobile để sử dụng menu Silver."
+                    self.detail = "Đã áp dụng thành công. Sẵn sàng vào trận."
                     self.busy = false
                 }
             } catch {
                 self.reloadTransactionsInternal()
-                self.fail("Nạp thất bại (đã tự hoàn tác): \(error.localizedDescription)")
+                self.fail("Kích hoạt thất bại (đã tự hoàn tác): \(error.localizedDescription)")
             }
         }
     }
@@ -210,8 +229,9 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.async {
             self.busy = true
             self.lastError = nil
-            self.status = "Đang khôi phục tệp gốc…"
-            self.detail = "Đưa container Liên Quân về trạng thái ban đầu."
+            self.activationStep = 2
+            self.status = "Đang xử lý"
+            self.detail = "Đang khôi phục thiết lập gốc của trò chơi..."
         }
         log("Bắt đầu khôi phục tx \(tx.id)")
 
@@ -244,8 +264,9 @@ final class AppModel: ObservableObject {
                 self.log("Khôi phục xong — tx \(tx.id)")
                 DispatchQueue.main.async {
                     self.activeTransaction = nil
-                    self.status = "Đã khôi phục tệp gốc"
-                    self.detail = "Mở lại Liên Quân để hoàn tất gỡ menu. Bạn có thể Kích hoạt lại bất cứ lúc nào."
+                    self.activationStep = 0
+                    self.status = "Đã khôi phục"
+                    self.detail = "Đã đưa trò chơi về trạng thái gốc. Sẵn sàng kích hoạt lại."
                     self.busy = false
                 }
             } catch {
