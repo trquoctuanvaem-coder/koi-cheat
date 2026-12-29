@@ -288,9 +288,13 @@ def add_live_skin_hook(dst: ic.IFixBinary) -> None:
 
 
 def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
-    """Hook LGameActorMgr.PostUpdateFrame de dong bo cooldown that cua HeroActors sang HeroSkin_1 qua PlayerPrefs."""
+    """Hook LGameActorMgr.PostUpdateFrame: live skin (GMChangeHero) + throttled cooldown sync (koi_cd_v1)."""
     from koi_vm import Asm
-    if os.environ.get("KOI_HOOK2", "") or os.environ.get("KOI_NO_CD", "") == "1":
+    if os.environ.get("KOI_HOOK2", ""):
+        return
+    live_skin = os.environ.get("KOI_NO_LIVE", "") != "1"
+    cd_sync = os.environ.get("KOI_NO_CD", "") != "1"
+    if not live_skin and not cd_sync:
         return
 
     PP = "UnityEngine.PlayerPrefs, UnityEngine.CoreModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"
@@ -301,6 +305,7 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
     SB = "System.Text.StringBuilder, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"
     IENUM = "System.Collections.IEnumerable, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"
     IENUMERATOR = "System.Collections.IEnumerator, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"
+    IDISP = "System.IDisposable, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"
     LGAM = "NucleusDrive.Logic.LGameActorMgr, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
     BOB = "NucleusDrive.Logic.BattleObjectBase, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
     LBL = "NucleusDrive.Logic.LBattleLogic, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
@@ -319,6 +324,7 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
     t_sb = kh.ensure_type(dst, SB)
     t_ienum = kh.ensure_type(dst, IENUM)
     t_ienumerator = kh.ensure_type(dst, IENUMERATOR)
+    t_idisp = kh.ensure_type(dst, IDISP)
     t_gam = kh.ensure_type(dst, LGAM)
     t_bob = kh.ensure_type(dst, BOB)
     t_bl = kh.ensure_type(dst, LBL)
@@ -349,12 +355,14 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
     m_get_enum = em(t_ienum, "GetEnumerator", [])
     m_move_next = em(t_ienumerator, "MoveNext", [])
     m_cur = em(t_ienumerator, "get_Current", [])
+    m_dispose = em(t_idisp, "Dispose", [])
     m_poh_handle = em(t_poh_lar, "get_handle", [])
     m_lar_objid = em(t_lar, "get_ObjID", [])
     m_lss_ready = em(t_lss, "get_IsCDReady", [])
     m_lss_cd = em(t_lss, "get_CurSkillCD", [])
     m_cryptic = em(t_cryptic, "op_Implicit", [t_cryptic])
     m_sb_ctor = em(t_sb, ".ctor", [t_int])
+    m_sb_set_len = em(t_sb, "set_Length", [t_int])
     m_sb_app_s = em(t_sb, "Append", [t_str])
     m_sb_app_i = em(t_sb, "Append", [t_int])
     m_sb_tostr = em(t_sb, "ToString", [])
@@ -364,17 +372,23 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
     dst.fields.append(ic.FieldDef(False, t_lar, "SkillControl"))
     f_lsc_arr = len(dst.fields)
     dst.fields.append(ic.FieldDef(False, t_lsc, "SkillSlotArray"))
+
+    f_cd_tick = len(dst.fields)
+    dst.fields.append(ic.FieldDef(True, t_gam, "koi_cd_tick", t_int, -1))
+    f_cd_en = len(dst.fields)
+    dst.fields.append(ic.FieldDef(True, t_gam, "koi_cd_en", t_int, -1))
+    f_cd_sb = len(dst.fields)
+    dst.fields.append(ic.FieldDef(True, t_gam, "koi_cd_sb", t_sb, -1))
     f_last_cd_str = len(dst.fields)
     dst.fields.append(ic.FieldDef(True, t_gam, "koi_last_cd_str", t_str, -1))
 
-    live_skin = os.environ.get("KOI_LIVE_SKIN") == "1"
     use_full_skin = os.environ.get("KOI_FULL_SKINID", "") == "1"
 
     # locals:
     # 0=this, 1=bFullSync, 2=heroId, 3=skinId, 4=pid, 5=bl,
     # 6=list, 7=enum, 8=cnt, 9=poh/actor, 10=objId, 11=skc, 12=ska, 13=sklen,
-    # 14=slot, 15=r, 16=cd, 17=sb, 18=str
-    a = Asm(dst, locals_count=19, max_stack=10)
+    # 14=slot, 15=r, 16=cd, 17=sb, 18=str, 19=disp, 20=tick, 21=prev_en, 22=new_en
+    a = Asm(dst, locals_count=23, max_stack=10)
     a.ldarg(0); a.stloc(0)
     a.ldarg(1); a.stloc(1)
 
@@ -399,67 +413,120 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
         a.call(m_gmchange, 6)
         a.label("skip_live")
 
-    # goi ban goc PostUpdateFrame truoc de UpdateSkillCD da chay xong
+    if cd_sync:
+        # Gate 1: feature check every 30 ticks (tick 0, 30, 60, ...)
+        a.emit("Ldsfld", f_cd_tick); a.stloc(20)
+        a.ldloc(20); a.ldc_i4(30); a.emit("Rem"); a.branch("Brtrue", "gate1_done")
+
+        a.emit("Ldsfld", f_cd_en); a.stloc(21)
+        a.ldc_i4(0); a.stloc(22)
+        a.ldstr("koi_esp"); a.ldc_i4(0); a.call(m_get, 2)
+        a.branch("Brfalse", "gate1_store")
+        a.ldstr("koi_o_cd"); a.ldc_i4(0); a.call(m_get, 2)
+        a.ldstr("koi_o_sum"); a.ldc_i4(0); a.call(m_get, 2)
+        a.emit("Or")
+        a.branch("Brfalse", "gate1_store")
+        a.ldc_i4(1); a.stloc(22)
+
+        a.label("gate1_store")
+        a.ldloc(22); a.emit("Stsfld", f_cd_en)
+        # Transition 1 -> 0: advance tick then clear stale CD once and jump to proxy
+        a.ldloc(21); a.branch("Brfalse", "gate1_done")
+        a.ldloc(22); a.branch("Brtrue", "gate1_done")
+        a.ldloc(20); a.ldc_i4(1); a.emit("Add"); a.ldc_i4(0x7FFFFFFF); a.emit("And"); a.emit("Stsfld", f_cd_tick)
+        a.branch("Br", "clear_cd_once")
+
+        a.label("gate1_done")
+        # Gate 2: increment koi_cd_tick; run CD scan only when (koi_cd_tick % 6) == 0
+        a.ldloc(20); a.ldc_i4(1); a.emit("Add"); a.ldc_i4(0x7FFFFFFF); a.emit("And"); a.stloc(20)
+        a.ldloc(20); a.emit("Stsfld", f_cd_tick)
+        a.emit("Ldsfld", f_cd_en); a.branch("Brfalse", "proxy_ret")
+        a.ldloc(20); a.ldc_i4(6); a.emit("Rem"); a.branch("Brtrue", "proxy_ret")
+
+        a.ldloc(0); a.call(m_all_heros, 1); a.stloc(6)
+        a.ldloc(6); a.branch("Brfalse", "clear_cd_once")
+        a.ldloc(6); a.call(m_get_enum, 1); a.stloc(7)
+        a.ldloc(7); a.branch("Brfalse", "clear_cd_once")
+
+        # Reuse static StringBuilder koi_cd_sb
+        a.emit("Ldsfld", f_cd_sb); a.stloc(17)
+        a.ldloc(17); a.branch("Brtrue", "sb_reuse")
+        a.ldc_i4(256); a.newobj(m_sb_ctor, 1); a.stloc(17)
+        a.ldloc(17); a.emit("Stsfld", f_cd_sb)
+        a.branch("Br", "sb_ready")
+        a.label("sb_reuse")
+        a.ldloc(17); a.ldc_i4(0); a.call(m_sb_set_len, 2)
+        a.label("sb_ready")
+
+        a.ldc_i4(0); a.stloc(8)
+
+        a.label("cd_loop")
+        a.ldloc(8); a.ldc_i4(12); a.emit("Clt"); a.branch("Brfalse", "cd_done")
+        a.ldloc(7); a.call(m_move_next, 1); a.branch("Brfalse", "cd_done")
+        a.ldloc(8); a.ldc_i4(1); a.emit("Add"); a.stloc(8)
+        a.ldloc(7); a.call(m_cur, 1); a.stloc(9)
+        a.ldloc(9); a.branch("Brfalse", "cd_loop")
+        a.ldloc(9); a.call(m_poh_handle, 1); a.stloc(9)
+        a.ldloc(9); a.branch("Brfalse", "cd_loop")
+
+        a.ldloc(9); a.call(m_lar_objid, 1); a.emit("Conv_I4"); a.stloc(10)
+        a.ldloc(9); a.emit("Ldfld", f_lar_skctrl); a.stloc(11)
+        a.ldloc(11); a.branch("Brfalse", "cd_loop")
+        a.ldloc(11); a.emit("Ldfld", f_lsc_arr); a.stloc(12)
+        a.ldloc(12); a.branch("Brfalse", "cd_loop")
+        a.ldloc(12); a.emit("Ldlen"); a.emit("Conv_I4"); a.stloc(13)
+
+        a.ldloc(17); a.ldloc(10); a.call(m_sb_app_i, 2); a.emit("Pop")
+        for sidx in (1, 2, 3, 5):
+            a.ldc_i4(1); a.stloc(15)
+            a.ldc_i4(0); a.stloc(16)
+            a.ldloc(13); a.ldc_i4(sidx + 1); a.emit("Clt"); a.branch("Brtrue", f"s{sidx}_emit")
+            a.ldloc(12); a.ldc_i4(sidx); a.emit("Ldelem_Ref"); a.stloc(14)
+            a.ldloc(14); a.branch("Brfalse", f"s{sidx}_emit")
+            a.ldloc(14); a.call(m_lss_ready, 1); a.stloc(15)
+            a.ldloc(15); a.branch("Brtrue", f"s{sidx}_emit")
+            a.ldloc(14); a.call(m_lss_cd, 1); a.call(m_cryptic, 1)
+            a.ldc_i4(999); a.emit("Add"); a.ldc_i4(1000); a.emit("Div"); a.stloc(16)
+            a.ldloc(16); a.ldc_i4(0); a.branch("Bge", f"s{sidx}_emit")
+            a.ldc_i4(0); a.stloc(16)
+            a.label(f"s{sidx}_emit")
+            a.ldloc(17); a.ldstr(","); a.call(m_sb_app_s, 2); a.emit("Pop")
+            a.ldloc(17); a.ldloc(15); a.call(m_sb_app_i, 2); a.emit("Pop")
+            a.ldloc(17); a.ldstr(","); a.call(m_sb_app_s, 2); a.emit("Pop")
+            a.ldloc(17); a.ldloc(16); a.call(m_sb_app_i, 2); a.emit("Pop")
+
+        a.ldloc(17); a.ldstr(";"); a.call(m_sb_app_s, 2); a.emit("Pop")
+        a.branch("Br", "cd_loop")
+
+        a.label("cd_done")
+        # Dispose enumerator if IDisposable
+        a.ldloc(7); a.emit("Isinst", t_idisp); a.stloc(19)
+        a.ldloc(19); a.branch("Brfalse", "after_disp")
+        a.ldloc(19); a.call(m_dispose, 1)
+        a.label("after_disp")
+
+        a.ldloc(8); a.branch("Brfalse", "clear_cd_once")
+
+        a.ldloc(17); a.call(m_sb_tostr, 1); a.stloc(18)
+        a.ldloc(18); a.emit("Ldsfld", f_last_cd_str); a.call(m_str_neq, 2)
+        a.branch("Brfalse", "proxy_ret")
+        a.ldloc(18); a.emit("Stsfld", f_last_cd_str)
+        a.ldstr("koi_cd_v1"); a.ldloc(18); a.call(m_pp_setstr, 2)
+        a.branch("Br", "proxy_ret")
+
+        a.label("clear_cd_once")
+        a.emit("Ldsfld", f_last_cd_str); a.ldstr(""); a.call(m_str_neq, 2)
+        a.branch("Brfalse", "proxy_ret")
+        a.ldstr(""); a.emit("Stsfld", f_last_cd_str)
+        a.ldstr("koi_cd_v1"); a.ldstr(""); a.call(m_pp_setstr, 2)
+
+    a.label("proxy_ret")
     a.ldloc(0); a.ldloc(1); a.call(m_proxy, 2)
-
-    a.ldloc(0); a.call(m_all_heros, 1); a.stloc(6)
-    a.ldloc(6); a.branch("Brfalse", "cd_ret")
-    a.ldloc(6); a.call(m_get_enum, 1); a.stloc(7)
-    a.ldloc(7); a.branch("Brfalse", "cd_ret")
-
-    a.ldc_i4(256); a.newobj(m_sb_ctor, 1); a.stloc(17)
-    a.ldc_i4(0); a.stloc(8)
-
-    a.label("cd_loop")
-    a.ldloc(8); a.ldc_i4(12); a.emit("Cgt"); a.branch("Brtrue", "cd_done")
-    a.ldloc(7); a.call(m_move_next, 1); a.branch("Brfalse", "cd_done")
-    a.ldloc(8); a.ldc_i4(1); a.emit("Add"); a.stloc(8)
-    a.ldloc(7); a.call(m_cur, 1); a.stloc(9)
-    a.ldloc(9); a.branch("Brfalse", "cd_loop")
-    a.ldloc(9); a.call(m_poh_handle, 1); a.stloc(9)
-    a.ldloc(9); a.branch("Brfalse", "cd_loop")
-
-    a.ldloc(9); a.call(m_lar_objid, 1); a.emit("Conv_I4"); a.stloc(10)
-    a.ldloc(9); a.emit("Ldfld", f_lar_skctrl); a.stloc(11)
-    a.ldloc(11); a.branch("Brfalse", "cd_loop")
-    a.ldloc(11); a.emit("Ldfld", f_lsc_arr); a.stloc(12)
-    a.ldloc(12); a.branch("Brfalse", "cd_loop")
-    a.ldloc(12); a.emit("Ldlen"); a.emit("Conv_I4"); a.stloc(13)
-
-    a.ldloc(17); a.ldloc(10); a.call(m_sb_app_i, 2); a.emit("Pop")
-    for sidx in (1, 2, 3, 5):
-        a.ldc_i4(1); a.stloc(15)
-        a.ldc_i4(0); a.stloc(16)
-        a.ldloc(13); a.ldc_i4(sidx + 1); a.emit("Clt"); a.branch("Brtrue", f"s{sidx}_emit")
-        a.ldloc(12); a.ldc_i4(sidx); a.emit("Ldelem_Ref"); a.stloc(14)
-        a.ldloc(14); a.branch("Brfalse", f"s{sidx}_emit")
-        a.ldloc(14); a.call(m_lss_ready, 1); a.stloc(15)
-        a.ldloc(15); a.branch("Brtrue", f"s{sidx}_emit")
-        a.ldloc(14); a.call(m_lss_cd, 1); a.call(m_cryptic, 1)
-        a.ldc_i4(999); a.emit("Add"); a.ldc_i4(1000); a.emit("Div"); a.stloc(16)
-        a.ldloc(16); a.ldc_i4(0); a.branch("Bge", f"s{sidx}_emit")
-        a.ldc_i4(0); a.stloc(16)
-        a.label(f"s{sidx}_emit")
-        a.ldloc(17); a.ldstr(","); a.call(m_sb_app_s, 2); a.emit("Pop")
-        a.ldloc(17); a.ldloc(15); a.call(m_sb_app_i, 2); a.emit("Pop")
-        a.ldloc(17); a.ldstr(","); a.call(m_sb_app_s, 2); a.emit("Pop")
-        a.ldloc(17); a.ldloc(16); a.call(m_sb_app_i, 2); a.emit("Pop")
-
-    a.ldloc(17); a.ldstr(";"); a.call(m_sb_app_s, 2); a.emit("Pop")
-    a.branch("Br", "cd_loop")
-
-    a.label("cd_done")
-    a.ldloc(17); a.call(m_sb_tostr, 1); a.stloc(18)
-    a.ldloc(18); a.emit("Ldsfld", f_last_cd_str); a.call(m_str_neq, 2)
-    a.branch("Brfalse", "cd_ret")
-    a.ldloc(18); a.emit("Stsfld", f_last_cd_str)
-    a.ldstr("koi_cd_v1"); a.ldloc(18); a.call(m_pp_setstr, 2)
-
-    a.label("cd_ret")
     a.emit("Ret", 0)
     mid = a.add_method()
     dst.fix_infos.append(ic.FixInfo(ic.ExternMethodSig(False, t_gam, "PostUpdateFrame", [], [t_bool]), mid))
-    print("  + cd_bridge LGameActorMgr.PostUpdateFrame -> vm", mid, "(live_skin=" + str(live_skin) + ")")
+    print("  + cd_bridge LGameActorMgr.PostUpdateFrame -> vm", mid,
+          "(live_skin=" + str(live_skin) + ", cd_sync=" + str(cd_sync) + ", full_skin=" + str(use_full_skin) + ")")
 
 
 def main() -> int:

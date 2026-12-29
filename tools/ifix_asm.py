@@ -42,15 +42,18 @@ def load_opcodes_source(path: str = INSTRUCTION_CS) -> list[str]:
 
 def load_opcodes_game(meta: str = META) -> list[str]:
     """Doc enum IFix.Core.Code tu metadata: tra ve list ten theo index = file_code."""
-    if OPCODE_CACHE.exists() and OPCODE_CACHE.stat().st_mtime >= Path(__file__).stat().st_mtime:
-        import json
-        return json.loads(OPCODE_CACHE.read_text())
+    import json
+    meta_path = Path(meta)
+    if OPCODE_CACHE.exists() and (
+        not meta_path.exists()
+        or OPCODE_CACHE.stat().st_mtime >= Path(__file__).stat().st_mtime
+    ):
+        return json.loads(OPCODE_CACHE.read_text(encoding="utf-8"))
     import metadata_parser as mp
     md = mp.Metadata(meta)
     t = next(x for x in md.types if x.fullname == "IFix.Core.Code")
     names = [f[1] for f in md.fields_of(t) if f[1] != "value__"]
-    import json
-    OPCODE_CACHE.write_text(json.dumps(names))
+    OPCODE_CACHE.write_text(json.dumps(names), encoding="utf-8")
     return names
 
 

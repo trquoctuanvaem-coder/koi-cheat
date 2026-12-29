@@ -11,7 +11,7 @@ sys.path.insert(0, str(HERE))
 
 class Draw:
     def __init__(self, g, tex_local, m_rect_ctor, m_color_ctor, m_setcolor, m_drawtex,
-                 m_label_style, m_i2s, m_concat, color_map=None, m_drawtex8=None):
+                 m_label_style, m_i2s, m_concat, color_map=None, m_drawtex8=None, m_drawtc=None):
         self.g = g
         self.tex = tex_local
         self.m_rect_ctor = m_rect_ctor
@@ -19,6 +19,7 @@ class Draw:
         self.m_setcolor = m_setcolor
         self.m_drawtex = m_drawtex
         self.m_drawtex8 = m_drawtex8
+        self.m_drawtc = m_drawtc
         self.m_label_style = m_label_style
         self.m_i2s = m_i2s
         self.m_concat = m_concat
@@ -166,6 +167,16 @@ class Draw:
         g.ldloc(text_local)
         g.ldloc(style_local)
         g.call(self.m_label_style, 3)
+
+    def tex_coords(self, x, y, w, h, tex_local: int, uv_local: int, c=(1.0, 1.0, 1.0, 1.0)) -> None:
+        g = self.g
+        self.set_color(c)
+        for v in (x, y, w, h):
+            self.val(v)
+        g.newobj(self.m_rect_ctor, 4)
+        g.ldloc(tex_local)
+        g.ldloc(uv_local)
+        g.call(self.m_drawtc, 3)
 
     # ---- chuoi dong ----
     def cat(self, parts) -> None:
