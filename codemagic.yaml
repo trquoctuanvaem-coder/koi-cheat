@@ -32,10 +32,12 @@ workflows:
             --app ios/build/Build/Products/Release-iphoneos/KoiCheat.app \
             --out dist/KoiCheat-unsigned.ipa
           python3 tools/build_ipa.py --check dist/KoiCheat-unsigned.ipa
+          zip -j dist/KoiCheat-unsigned.ipa.zip dist/KoiCheat-unsigned.ipa
           python3 tools/make_probe.py --out dist/probe.koi
           python3 -m unittest discover -s tests -v
     artifacts:
       - dist/KoiCheat-unsigned.ipa
+      - dist/KoiCheat-unsigned.ipa.zip
       - dist/KoiCheat-unsigned.ipa.sha256
       - dist/probe.koi
       - ios/build.log
