@@ -293,7 +293,11 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
     if os.environ.get("KOI_HOOK2", ""):
         return
     live_skin = os.environ.get("KOI_NO_LIVE", "") != "1"
-    cd_sync = os.environ.get("KOI_NO_CD", "") != "1"
+    # cd_sync in PostUpdateFrame disabled by default (caused FrameSynchr/Skill/HP lockstep issues on iOS);
+    # OnGUI reads SkillSlot directly on ActorLinker. Keep "koi_cd_v1" in intern_strings for schema compat.
+    cd_sync = os.environ.get("KOI_CD_BRIDGE", "") == "1"
+    if "koi_cd_v1" not in dst.intern_strings:
+        dst.intern_strings.append("koi_cd_v1")
     if not live_skin and not cd_sync:
         return
 

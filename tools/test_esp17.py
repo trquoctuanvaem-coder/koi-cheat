@@ -2073,6 +2073,18 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
     g.label("esp_done")
 
+    # Compact 1-line diagnostic ONLY when esp == 1 and d == 0 (disappears as soon as ESP draws)
+    g.ldloc(L["esp"]); g.branch("Brfalse", "diag_hud_done")
+    g.emit("Ldsfld", f_dbg_d); g.branch("Brtrue", "diag_hud_done")
+    g.ldstr("ESP: am="); g.emit("Ldsfld", f_dbg_am); g.call(m_i2s, 1); g.call(m_concat, 2)
+    g.ldstr(" cam="); g.emit("Ldsfld", f_dbg_cam); g.call(m_i2s, 1); g.call(m_concat3, 3)
+    g.ldstr(" h="); g.emit("Ldsfld", f_dbg_h); g.call(m_i2s, 1); g.call(m_concat3, 3)
+    g.ldstr(" d="); g.emit("Ldsfld", f_dbg_d); g.call(m_i2s, 1); g.call(m_concat3, 3)
+    g.stloc(L["lblname"])
+    D.fill(10, 6, 230, 20, (0.05, 0.02, 0.02, 0.80))
+    D.label_var(14, 6, 222, 20, L["lblname"], L["st_small"], (1.0, 0.72, 0.32, 1.0))
+    g.label("diag_hud_done")
+
     # =====================================================================
     # 3) VE MENU (900x460 2-Column Rong Lua / Kinh Lua, pure GUI.DrawTexture(2) + GUI.Label)
     # =====================================================================
