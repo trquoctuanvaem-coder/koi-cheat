@@ -394,6 +394,10 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     f_ui_tex_init = add_static("koi_s_uitex_init", t_int)
     f_act_cnt = add_static("koi_s_act_cnt", t_int)
     f_act_str = add_static("koi_s_act_str", t_str)
+    f_dbg_am = add_static("koi_s_dbg_am", t_int)
+    f_dbg_cam = add_static("koi_s_dbg_cam", t_int)
+    f_dbg_h = add_static("koi_s_dbg_h", t_int)
+    f_dbg_d = add_static("koi_s_dbg_d", t_int)
 
     boss_slots = []
     for bi in range(6):
@@ -1253,10 +1257,15 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["tab"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brfalse", "esp_done")
     g.label("esp_need_am")
 
+    g.ldc_i4(0); g.emit("Stsfld", f_dbg_am)
+    g.ldc_i4(0); g.emit("Stsfld", f_dbg_cam)
+    g.ldc_i4(0); g.emit("Stsfld", f_dbg_h)
+    g.ldc_i4(0); g.emit("Stsfld", f_dbg_d)
     g.call(m_kf_am, 0); g.stloc(L["am"])
     g.ldloc(L["am"]); g.branch("Brfalse", "esp_done")
+    g.ldc_i4(1); g.emit("Stsfld", f_dbg_am)
 
-    # ---- Camera.main cache (15 frames + UnityEngine.Object.op_Implicit) ----
+    # ---- Camera.main cache (30 frames; op_Implicit triggers early reload, cam != null sets cam_ok) ----
     g.ldc_i4(0); g.stloc(L["cam_ok"])
     g.ldloc(L["esp"]); g.branch("Brtrue", "need_cam_yes")
     g.ldloc(L["omon"]); g.branch("Brfalse", "need_cam_done")
@@ -1265,15 +1274,15 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["cam"]); g.branch("Brfalse", "cam_reload")
     g.ldloc(L["cam"]); g.call(m_obj_bool, 1); g.branch("Brfalse", "cam_reload")
     g.ldloc(L["frame"]); g.emit("Ldsfld", f_camfr); g.emit("Sub")
-    g.ldc_i4(15); g.emit("Clt"); g.branch("Brtrue", "cam_ready")
+    g.ldc_i4(30); g.emit("Clt"); g.branch("Brtrue", "cam_ready")
     g.label("cam_reload")
     g.call(m_cam_main, 0); g.stloc(L["cam"])
     g.ldloc(L["cam"]); g.emit("Stsfld", f_cam)
     g.ldloc(L["frame"]); g.emit("Stsfld", f_camfr)
     g.label("cam_ready")
     g.ldloc(L["cam"]); g.branch("Brfalse", "need_cam_done")
-    g.ldloc(L["cam"]); g.call(m_obj_bool, 1); g.branch("Brfalse", "need_cam_done")
     g.ldc_i4(1); g.stloc(L["cam_ok"])
+    g.ldc_i4(1); g.emit("Stsfld", f_dbg_cam)
     g.label("need_cam_done")
 
     # ---- MinimapSys + SLevelContext cache (30 frames hoac doi sw/sh) ----
@@ -1951,6 +1960,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["draw"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["draw"])
         g.branch("Br", "hero_loop")
         g.label("hero_end")
+        g.ldloc(L["count"]); g.emit("Stsfld", f_dbg_h)
+        g.ldloc(L["draw"]); g.emit("Stsfld", f_dbg_d)
 
     esp_loop()
 
@@ -2377,6 +2388,13 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     s_label(680, 206, 158, 48, "Bấm để ẩn", L["st_val"], (0.96, 0.52, 0.26, 1.0))
 
     s_label(248, 398, 608, 22, "Mẹo: Chạm đúp 3 ngón tay bất kỳ lúc nào để ẩn hoặc hiện lại menu.", L["st_small"], (0.74, 0.58, 0.52, 0.92))
+    D.cat(["ESP: am=", ("i", f_dbg_am), " cam=", ("i", f_dbg_cam), " h=", ("i", f_dbg_h), " d=", ("i", f_dbg_d)]) if False else None
+    g.ldstr("ESP: am="); g.emit("Ldsfld", f_dbg_am); g.call(m_i2s, 1); g.call(m_concat, 2)
+    g.ldstr(" cam="); g.emit("Ldsfld", f_dbg_cam); g.call(m_i2s, 1); g.call(m_concat3, 3)
+    g.ldstr(" h="); g.emit("Ldsfld", f_dbg_h); g.call(m_i2s, 1); g.call(m_concat3, 3)
+    g.ldstr(" d="); g.emit("Ldsfld", f_dbg_d); g.call(m_i2s, 1); g.call(m_concat3, 3)
+    g.stloc(L["lblname"])
+    s_label_var(248, 372, 608, 20, L["lblname"], L["st_small"], (0.86, 0.58, 0.34, 0.90))
 
     g.label("content_done")
     g.label("menu_done")
