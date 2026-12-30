@@ -453,8 +453,6 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     a = Asm(b, locals_count=12, max_stack=8)
     a.emit("Ldsfld", f_created)
     a.branch("Brtrue", "end")
-    a.ldc_i4(1)
-    a.emit("Stsfld", f_created)
 
     # Bake 20x20 green diamond once at init (zero SetPixel in OnGUI)
     a.emit("Ldsfld", f_diamond_tex)
@@ -563,6 +561,9 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     a.ldloc(0)
     a.call(m_addcomp, 1)
     a.emit("Pop")
+    # Chi danh dau da tao sau khi overlay + LogConsole đã tồn tại (lỗi bake không khoá vĩnh viễn).
+    a.ldc_i4(1)
+    a.emit("Stsfld", f_created)
 
     # Khoi tao mac dinh koi_cfg_v8
     a.ldstr("koi_cfg_v8")
@@ -1273,13 +1274,20 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     D = Draw(g, L["tex"], m_rect_ctor, m_color_ctor, m_gui_setcolor, m_gui_drawtex,
              m_label_style, m_i2s, m_concat, color_map=f_col, m_drawtc=m_gui_drawtc)
 
+    _dts_n = [0]
+
     def draw_tex_static(ftex, x, y, w, h, c=None):
         if c is not None:
             D.set_color(c)
+        _dts_n[0] += 1
+        skip_lbl = f"_dts_skip{_dts_n[0]}"
+        g.emit("Ldsfld", ftex)
+        g.branch("Brfalse", skip_lbl)
         D.val(x); D.val(y); D.val(w); D.val(h)
         g.newobj(m_rect_ctor, 4)
         g.emit("Ldsfld", ftex)
         g.call(m_gui_drawtex, 2)
+        g.label(skip_lbl)
 
     def draw_tex_local(ftex, x, y, w, h, col_loc):
         g.ldloc(col_loc); g.call(m_gui_setcolor, 1)
@@ -1416,6 +1424,10 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
     def emit_load_skill_icon(pfx: str) -> None:
         g.emit("Ldnull"); g.stloc(L["p_tex"])
+        g.ldloc(L["sks"]); g.branch("Brfalse", f"{pfx}_done")
+        # Guard bat buoc: slot chua Init (InitSkillCfg null) thi khong goi getter/CD/load icon.
+        g.ldloc(L["sks"]); g.emit("Ldfld", f_slot_initcfg); g.stloc(L["sk_cfg"])
+        g.ldloc(L["sk_cfg"]); g.branch("Brfalse", f"{pfx}_done")
         g.ldloc(L["sks"]); g.call(m_slot_id, 1); g.stloc(L["sk_id"])
         g.ldloc(L["sk_id"]); g.ldc_i4(0); g.branch("Ble", f"{pfx}_done")
         for si, (fsi, fst, fsu) in enumerate(sk_slots):
@@ -1634,6 +1646,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["sklen"]); g.ldc_i4(4); g.emit("Clt"); g.branch("Brtrue", "sk3_done")
         g.ldloc(L["ska"]); g.ldc_i4(3); g.emit("Ldelem_Ref"); g.stloc(L["sks"])
         g.ldloc(L["sks"]); g.branch("Brfalse", "sk3_done")
+        g.ldloc(L["sks"]); g.emit("Ldfld", f_slot_initcfg); g.branch("Brfalse", "sk3_done")
         g.ldloc(L["sks"]); g.call(m_slot_ready, 1); g.stloc(L["sk_ready"])
         g.ldloc(L["sk_ready"]); g.branch("Brfalse", "sk3_done")
         g.label("sk3_ready")
@@ -1772,13 +1785,13 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         y1 = sy
         pcy = ("sub", sy, 66.0)
 
-        # ---- 0) Duong ke (oline): 11 diem tu giua day man hinh toi (sx, sy) ----
+        # ---- 0) Duong ke (oline): 7 diem tu giua day man hinh toi (sx, sy) ----
         g.ldloc(L["oline"]); g.branch("Brfalse", "hero_noline")
         g.ldloc(L["sw"]); g.emit("Conv_R4"); g.ldc_r4(0.5); g.emit("Mul"); g.stloc(L["wx"])
         g.ldloc(L["sh"]); g.emit("Conv_R4"); g.stloc(L["wy"])
         D.set_color((0.88, 0.91, 0.96, 0.85))
-        for si in range(1, 12):
-            t_f = si / 12.0
+        for si in range(1, 8):
+            t_f = si / 8.0
             lx = ("add", ("mul", ("l", L["wx"]), 1.0 - t_f), ("mul", sx, t_f))
             ly = ("add", ("mul", ("l", L["wy"]), 1.0 - t_f), ("mul", sy, t_f))
             D.fill_raw(("sub", lx, 1.5), ("sub", ly, 1.5), 3, 3)
@@ -1794,9 +1807,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         draw_tex_static(f_tex_halo, ("sub", sx, 42.0), ("sub", sy, 15.0), 84.0, 30.0, (1.0, 0.35, 0.35, 0.75))
         D.set_color((1.0, 0.45, 0.45, 0.92))
         g.label("v3_ring_col_ok")
-        for ri in range(16):
-            ang = 2.0 * math.pi * ri / 16.0
-            D.fill_raw(("add", sx, 33.0 * math.cos(ang) - 1.6), ("add", sy, 11.0 * math.sin(ang) - 1.2), 3.2, 2.4)
+        # 1 draw ellip ring (thay 16 cham) — giam ~15 draw-call/enemy
+        draw_tex_static(f_tex_ring, ("sub", sx, 33.0), ("sub", sy, 11.0), 66.0, 22.0, None)
         # tick 4 huong
         for ang in (0.0, math.pi * 0.5, math.pi, math.pi * 1.5):
             D.fill_raw(("add", sx, 38.0 * math.cos(ang) - 1.2), ("add", sy, 12.8 * math.sin(ang) - 1.0), 2.4, 2.0)
@@ -1872,12 +1884,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.label("v3_hp_yellow")
         D.set_color((0.98, 0.8, 0.08, 1.0))
         g.label("v3_hp_col_done")
-        for k in range(20):
-            ak = -math.pi / 2.0 + k * math.pi / 10.0
-            g.ldloc(L["ratio"]); g.ldc_r4(20.0); g.emit("Mul"); g.ldc_r4(k + 0.5); g.emit("Cgt")
-            g.branch("Brfalse", f"v3_hp_sk{k}")
-            D.fill_raw(("add", sx, 31.0 * math.cos(ak) - 1.7), ("add", pcy, 31.0 * math.sin(ak) - 1.7), 3.4, 3.4)
-            g.label(f"v3_hp_sk{k}")
+        # 1 draw vong HP mau (thay 20 cham) — giu nguyen vong track phia tren
+        draw_tex_static(f_tex_ring, ("sub", sx, 33.0), ("sub", pcy, 33.0), 66.0, 66.0, None)
         emit_hp_text()
         D.fill(("sub", sx, 30.0), ("sub", sy, 22.0), 60.0, 15.0, (0.02, 0.035, 0.06, 0.86))
         D.frame(("sub", sx, 30.0), ("sub", sy, 22.0), 60.0, 15.0, 1.0, (0.59, 0.9, 1.0, 0.34))
@@ -1916,6 +1924,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
             g.ldloc(L["sklen"]); g.ldc_i4(slot_i + 1); g.emit("Clt"); g.branch("Brtrue", p + "_end")
             g.ldloc(L["ska"]); g.ldc_i4(slot_i); g.emit("Ldelem_Ref"); g.stloc(L["sks"])
             g.ldloc(L["sks"]); g.branch("Brfalse", p + "_end")
+            g.ldloc(L["sks"]); g.emit("Ldfld", f_slot_initcfg); g.branch("Brfalse", p + "_end")
             emit_load_skill_icon(p + "ic")
             g.ldloc(L["sks"]); g.call(m_slot_ready, 1); g.stloc(L["sk_ready"])
             g.ldc_i4(0); g.stloc(L["sk_cd"])
