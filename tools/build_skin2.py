@@ -392,13 +392,16 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
     a.ldarg(0); a.stloc(0)
     a.ldarg(1); a.stloc(1)
 
+    # Always run original PostUpdateFrame FIRST so movement/lockstep can never be blocked
+    a.ldloc(0); a.ldloc(1); a.call(m_proxy, 2)
+
     # Advance shared tick counter once per PostUpdateFrame
     a.emit("Ldsfld", f_cd_tick); a.ldc_i4(1); a.emit("Add"); a.ldc_i4(0x7FFFFFFF); a.emit("And"); a.stloc(20)
     a.ldloc(20); a.emit("Stsfld", f_cd_tick)
 
     if live_skin:
-        # Poll koi_apply only every 10 ticks (~0.33s) to avoid NSUserDefaults lock every frame
-        a.ldloc(20); a.ldc_i4(10); a.emit("Rem"); a.branch("Brtrue", "skip_live")
+        # Poll koi_apply only every 15 ticks (~0.5s) to avoid NSUserDefaults lock every frame
+        a.ldloc(20); a.ldc_i4(15); a.emit("Rem"); a.branch("Brtrue", "skip_live")
         a.ldstr("koi_apply"); a.ldc_i4(0); a.call(m_get, 2)
         a.branch("Brfalse", "skip_live")
         a.ldstr("koi_apply"); a.ldc_i4(0); a.call(m_set, 2)
@@ -441,9 +444,9 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
         a.branch("Br", "clear_cd_once")
 
         a.label("gate1_done")
-        # Gate 2: run CD scan only when (koi_cd_tick % 10) == 0
+        # Gate 2: run CD scan only when (koi_cd_tick % 15) == 0 (~0.5s)
         a.emit("Ldsfld", f_cd_en); a.branch("Brfalse", "proxy_ret")
-        a.ldloc(20); a.ldc_i4(10); a.emit("Rem"); a.branch("Brtrue", "proxy_ret")
+        a.ldloc(20); a.ldc_i4(15); a.emit("Rem"); a.branch("Brtrue", "proxy_ret")
 
         a.ldloc(0); a.call(m_all_heros, 1); a.stloc(6)
         a.ldloc(6); a.branch("Brfalse", "clear_cd_once")
@@ -523,7 +526,6 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
         a.ldstr("koi_cd_v1"); a.ldstr(""); a.call(m_pp_setstr, 2)
 
     a.label("proxy_ret")
-    a.ldloc(0); a.ldloc(1); a.call(m_proxy, 2)
     a.emit("Ret", 0)
     mid = a.add_method()
     dst.fix_infos.append(ic.FixInfo(ic.ExternMethodSig(False, t_gam, "PostUpdateFrame", [], [t_bool]), mid))
