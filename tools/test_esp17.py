@@ -1504,6 +1504,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["esp"]); g.branch("Brfalse", "hero_end")
         g.ldloc(L["cam_ok"]); g.branch("Brfalse", "hero_end")
         g.ldc_i4(0); g.stloc(L["cd_cnt"])
+        g.ldc_i4(0); g.emit("Stsfld", f_has_host)
 
         g.ldloc(L["am"]); g.call(m_am_heros, 1); g.stloc(L["list"])
         g.ldloc(L["list"]); g.branch("Brfalse", "hero_end")
@@ -1514,7 +1515,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldc_i4(0); g.stloc(L["hudn"])
 
         g.label("hero_loop")
-        g.ldloc(L["count"]); g.ldc_i4(32); g.emit("Cgt"); g.branch("Brtrue", "hero_end")
+        g.ldloc(L["count"]); g.ldc_i4(31); g.emit("Cgt"); g.branch("Brtrue", "hero_end")
         g.ldloc(L["enum"]); g.call(m_ienum_move, 1); g.branch("Brfalse", "hero_end")
         g.ldloc(L["count"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["count"])
         g.ldloc(L["enum"]); g.call(m_ienum_cur, 1); g.stloc(L["actor"])
@@ -1551,6 +1552,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["actor"]); g.call(m_al_pos, 1); g.stloc(L["vec3"])
         g.label("hero_pos_done")
         g.ldloc(L["actor"]); g.call(m_al_cfg, 1); g.stloc(L["cfg"])
+        g.ldloc(L["cfg"]); g.ldc_i4(0); g.branch("Ble", "hero_loop")
         g.ldc_r4(0.0); g.stloc(L["hp"])
         g.ldc_r4(0.0); g.stloc(L["hpt"])
         g.ldloc(L["actor"]); g.emit("Ldfld", f_vc); g.stloc(L["vc"])
@@ -1572,6 +1574,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
         # ---- Icon cache 16 slots (0 ReadPixels, 0 SetPixel -> DrawTextureWithTexCoords UV) ----
         g.emit("Ldnull"); g.stloc(L["p_tex"])
+        g.emit("Ldnull"); g.stloc(L["p_uv"])
         g.ldc_i4(-1); g.stloc(L["hslot"])
         g.ldloc(L["oicon"]); g.branch("Brtrue", "hero_ic_want")
         g.ldloc(L["omm"]); g.branch("Brfalse", "hero_ic_none")
@@ -1642,12 +1645,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["ska"]); g.ldc_i4(3); g.emit("Ldelem_Ref"); g.stloc(L["sks"])
         g.ldloc(L["sks"]); g.branch("Brfalse", "sk3_done")
         g.ldloc(L["sks"]); g.call(m_slot_ready, 1); g.stloc(L["sk_ready"])
-        g.ldloc(L["sk_ready"]); g.branch("Brtrue", "sk3_ready")
-        g.ldloc(L["sks"]); g.call(m_slot_cd, 1); g.call(m_cryptic_int, 1)
-        g.ldc_i4(999); g.emit("Add"); g.ldc_i4(1000); g.emit("Div"); g.stloc(L["s3_cd"])
-        g.ldloc(L["s3_cd"]); g.ldc_i4(0); g.emit("Clt"); g.branch("Brfalse", "sk3_done")
-        g.ldc_i4(0); g.stloc(L["s3_cd"])
-        g.branch("Br", "sk3_done")
+        g.ldloc(L["sk_ready"]); g.branch("Brfalse", "sk3_done")
         g.label("sk3_ready")
         g.ldc_i4(1); g.stloc(L["s3_rdy"])
         g.ldc_i4(0); g.stloc(L["s3_cd"])
@@ -1666,21 +1664,22 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.label("hud_p_none")
         draw_tex_static(f_tex_ring, ("sub", hx, 21.0), 22.0, 42.0, 42.0, (1.0, 0.28, 0.30, 0.98))
         D.fill(("sub", hx, 23.0), 66.0, 46.0, 7.0, (0.02, 0.03, 0.05, 0.86))
-        D.fill(("sub", hx, 22.0), 67.0, ("mul", ("l", L["ratio"]), 42.0), 5.0, (0.25, 0.62, 1.0, 0.96))
-        # Bo Tro slot 5
-        g.ldc_i4(0); g.stloc(L["sk_ready"])
+        D.fill(("sub", hx, 22.0), 67.0, ("mul", ("l", L["ratio"]), 44.0), 5.0, (0.25, 0.62, 1.0, 0.96))
+        # Bo Tro slot 5 (chi ve khi osum bat)
+        g.ldloc(L["osum"]); g.branch("Brfalse", "hud_sum_none")
         g.emit("Ldnull"); g.stloc(L["p_tex"])
-        g.ldloc(L["sklen"]); g.ldc_i4(6); g.emit("Clt"); g.branch("Brtrue", "hud_sum_none")
+        g.ldloc(L["sklen"]); g.ldc_i4(6); g.emit("Clt"); g.branch("Brtrue", "hud_sum_btns")
         g.ldloc(L["ska"]); g.ldc_i4(5); g.emit("Ldelem_Ref"); g.stloc(L["sks"])
-        g.ldloc(L["sks"]); g.branch("Brfalse", "hud_sum_none")
+        g.ldloc(L["sks"]); g.branch("Brfalse", "hud_sum_btn")
         emit_load_skill_icon("hud_sum")
-        g.ldc_i4(1); g.stloc(L["sk_ready"])
-        g.label("hud_sum_none")
+        g.label("hud_sum_btn")
+        g.label("hud_sum_btns")
         draw_tex_static(f_tex_disc, ("sub", hx, 14.0), 76.0, 28.0, 28.0, (0.02, 0.03, 0.05, 0.94))
         g.ldloc(L["p_tex"]); g.branch("Brfalse", "hud_sum_ring")
         D.tex_coords(("sub", hx, 11.0), 79.0, 22.0, 22.0, L["p_tex"], L["p_uv"])
         g.label("hud_sum_ring")
         draw_tex_static(f_tex_ring, ("sub", hx, 15.0), 75.0, 30.0, 30.0, (0.95, 0.82, 0.55, 0.75))
+        g.label("hud_sum_none")
         g.ldloc(L["hudn"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["hudn"])
         g.label("hud_done")
 
@@ -1781,7 +1780,19 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         y0 = ("sub", sy, bh)
         x1 = ("add", sx, side)
         y1 = sy
-        pcy = ("sub", sy, 70.0)
+        pcy = ("sub", sy, 66.0)
+
+        # ---- 0) Duong ke (oline): 11 diem tu giua day man hinh toi (sx, sy) ----
+        g.ldloc(L["oline"]); g.branch("Brfalse", "hero_noline")
+        g.ldloc(L["sw"]); g.emit("Conv_R4"); g.ldc_r4(0.5); g.emit("Mul"); g.stloc(L["wx"])
+        g.ldloc(L["sh"]); g.emit("Conv_R4"); g.stloc(L["wy"])
+        D.set_color((0.88, 0.91, 0.96, 0.85))
+        for si in range(1, 12):
+            t_f = si / 12.0
+            lx = ("add", ("mul", ("l", L["wx"]), 1.0 - t_f), ("mul", sx, t_f))
+            ly = ("add", ("mul", ("l", L["wy"]), 1.0 - t_f), ("mul", sy, t_f))
+            D.fill_raw(("sub", lx, 1.5), ("sub", ly, 1.5), 3, 3)
+        g.label("hero_noline")
 
         # ---- 1) Vong radar duoi chan (oring): halo + ellip 16 cham + tick + 2 cung quet ----
         g.ldloc(L["oring"]); g.branch("Brfalse", "hero_noring")
@@ -1853,7 +1864,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         D.set_color((1.0, 1.0, 1.0, 0.22))
         D.fill_raw(("sub", sx, 1.0), ("sub", y0, 3.0), 2.0, 4.5)
         D.fill_raw(("sub", x0, 3.0), ("sub", sy, 66.0), 4.5, 2.0)
-        D.fill_raw(("sub", ("add", x1, 1.5), 0.0), ("sub", sy, 66.0), 4.5, 2.0)
+        D.fill_raw(("sub", ("add", x1, 1.5), 4.5), ("sub", sy, 66.0), 4.5, 2.0)
         g.label("hero_nobox")
 
         # ---- 4) Vong HP 20 cham quanh icon + pill so mau (ohp) ----
@@ -1862,7 +1873,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         draw_tex_static(f_tex_ring, ("sub", sx, 33.0), ("sub", pcy, 33.0), 66.0, 66.0, (0.05, 0.08, 0.13, 0.9))
         # chon mau theo ti le mau
         g.ldloc(L["ratio"]); g.ldc_r4(0.5); g.emit("Cgt"); g.branch("Brtrue", "v3_hp_green")
-        g.ldloc(L["ratio"]); g.ldc_r4(0.25); g.emit("Cgt"); g.branch("Brtrue", "v3_hp_yellow")
+        g.ldloc(L["ratio"]); g.ldc_r4(0.35); g.emit("Cgt"); g.branch("Brtrue", "v3_hp_yellow")
         D.set_color((0.98, 0.44, 0.52, 1.0))
         g.branch("Br", "v3_hp_col_done")
         g.label("v3_hp_green")
@@ -1931,7 +1942,12 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
             draw_tex_static(f_tex_ring, ("sub", fcx, 15.0), ("sub", fcy, 15.0), 30.0, 30.0, (1.0, 0.28, 0.3, 0.95))
             g.ldloc(L["sk_cd"]); g.ldc_i4(0); g.branch("Ble", p + "_nocd")
             draw_tex_static(f_tex_disc, ("sub", fcx, 13.0), ("sub", fcy, 13.0), 26.0, 26.0, (0.02, 0.03, 0.05, 0.72))
+            g.ldloc(L["sk_cd"]); g.ldc_i4(100); g.emit("Clt"); g.branch("Brfalse", p + "_cd_i2s")
+            g.emit("Ldsfld", f_cd_strs); g.ldloc(L["sk_cd"]); g.emit("Ldelem_Ref"); g.stloc(L["lblname"])
+            g.branch("Br", p + "_cd_str")
+            g.label(p + "_cd_i2s")
             g.ldloc(L["sk_cd"]); g.call(m_i2s, 1); g.stloc(L["lblname"])
+            g.label(p + "_cd_str")
             D.label_var(("sub", fcx, 13.0), ("sub", fcy, 13.0), 26.0, 26.0, L["lblname"], L["st_hp"], (1.0, 1.0, 1.0, 1.0))
             g.label(p + "_nocd")
             D.fill(("sub", fcx, 11.0), ("add", fcy, 14.0), 22.0, 11.0, (0.02, 0.035, 0.06, 0.78))
@@ -1999,7 +2015,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["menum"]); g.branch("Brfalse", "mon_end")
         g.ldc_i4(0); g.stloc(L["mcnt"])
         g.label("mon_loop")
-        g.ldloc(L["mcnt"]); g.ldc_i4(24); g.emit("Cgt"); g.branch("Brtrue", "mon_end")
+        g.ldloc(L["mcnt"]); g.ldc_i4(23); g.emit("Cgt"); g.branch("Brtrue", "mon_end")
         g.ldloc(L["menum"]); g.call(m_ienum_move, 1); g.branch("Brfalse", "mon_end")
         g.ldloc(L["mcnt"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["mcnt"])
         g.ldloc(L["menum"]); g.call(m_ienum_cur, 1); g.stloc(L["actor"])
