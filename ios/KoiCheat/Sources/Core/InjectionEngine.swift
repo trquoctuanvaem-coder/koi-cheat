@@ -146,12 +146,23 @@ final class InjectionEngine {
         try writeJournal(record)
         log("tx \(txid): bắt đầu áp \(package.manifest.id) (\(records.count) file)")
 
+        var payloadHashes = knownPayloadHashes()
+        for entry in package.manifest.files { payloadHashes.insert(entry.sha256.lowercased()) }
+
         do {
             for (index, entry) in package.manifest.files.enumerated() {
                 let target = container.path + "/" + entry.path
                 let targetURL = URL(fileURLWithPath: target)
                 let parent = targetURL.deletingLastPathComponent()
                 try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+
+                // Lưu bản gốc sạch vào kho riêng trước khi ghi đè. Nếu file đang là
+                // payload cũ (đã biết hash) thì tuyệt đối không lấy làm bản gốc.
+                if records[index].existed, let existing = try? Data(contentsOf: targetURL) {
+                    let h = KoiPackage.sha256Hex(existing)
+                    saveOriginalIfNeeded(relativePath: entry.path, data: existing, sha256: h,
+                                         payloadHashes: payloadHashes, log: log)
+                }
 
                 if records[index].existed {
                     guard let backupRel = records[index].backupFile else {
@@ -179,7 +190,7 @@ final class InjectionEngine {
             return record
         } catch {
             log("tx \(txid): lỗi — \(error.localizedDescription); rollback…")
-            let rbOK = rollback(record, log: log)
+            let rbOK = rollback(record, payloadHashes: payloadHashes, log: log)
             record.state = rbOK ? .rolledBack : .applying
             record.finishedAt = iso.string(from: Date())
             try? writeJournal(record)
@@ -187,62 +198,198 @@ final class InjectionEngine {
         }
     }
 
-    // MARK: - Rollback / Restore
+    // MARK: - Original Store
 
-    /// Xoá/khôi phục một file trong giao dịch; trả về true nếu thành công.
-    /// File payload `.bytes` LUÔN bị xoá thay vì tin backup: backup có thể là bản
-    /// đã nhiễm payload từ lần trước, khôi phục nó sẽ trả lại file lỗi. Xoá đi để
-    /// game tự tải/sinh lại bản gốc sạch từ kho của nó.
-    /// File không phải payload: phục hồi từ backup nếu có, thiếu backup thì xoá.
-    private func revertOne(_ file: TxFileRecord, containerPath: String, dir: URL,
-                           tag: String, log: (String) -> Void) -> Bool {
-        let targetURL = URL(fileURLWithPath: containerPath + "/" + file.relativePath)
-        let isPayload = file.relativePath.lowercased().hasSuffix(".bytes")
-        let backupRel = file.backupFile
-        let backupURL = backupRel.map { dir.appendingPathComponent($0) }
-        let hasBackup = backupURL.map { fm.fileExists(atPath: $0.path) } ?? false
+    private struct OriginalEntry: Codable {
+        let relativePath: String
+        let file: String
+        let sha256: String
+        let size: UInt64
+        let savedAt: String
+    }
 
-        if isPayload || !file.existed || backupURL == nil || !hasBackup {
-            if fm.fileExists(atPath: targetURL.path) {
-                // File đã có từ trước, chưa có backup và nội dung không khớp payload
-                // của gói này => vẫn là bản gốc chưa bị chạm: giữ nguyên, không xoá.
-                if file.existed && !hasBackup,
-                   let data = try? Data(contentsOf: targetURL),
-                   KoiPackage.sha256Hex(data) != file.newSha256 {
-                    log("  \(tag) giữ nguyên bản gốc \(file.relativePath)")
-                    return true
-                }
-                do {
-                    try fm.removeItem(at: targetURL)
-                    log("  \(tag) xoá \(file.relativePath)")
-                } catch {
-                    log("  \(tag) LỖI xoá \(file.relativePath): \(error.localizedDescription)")
-                    return false
-                }
-            }
-            return true
+    private var originalsRoot: URL { root.appendingPathComponent("originals", isDirectory: true) }
+    private var originalsBlobRoot: URL { originalsRoot.appendingPathComponent("store", isDirectory: true) }
+    private var originalsIndexURL: URL { originalsRoot.appendingPathComponent("index.json") }
+
+    private func loadOriginalsIndex() -> [String: OriginalEntry] {
+        guard let data = try? Data(contentsOf: originalsIndexURL),
+              let idx = try? JSONDecoder().decode([String: OriginalEntry].self, from: data) else {
+            return [:]
         }
+        return idx
+    }
 
+    private func persistOriginalsIndex(_ idx: [String: OriginalEntry], log: (String) -> Void) {
         do {
-            if fm.fileExists(atPath: targetURL.path) { try fm.removeItem(at: targetURL) }
-            try fm.createDirectory(at: targetURL.deletingLastPathComponent(),
-                                   withIntermediateDirectories: true)
-            try fm.copyItem(at: backupURL!, to: targetURL)
-            log("  \(tag) khôi phục \(file.relativePath)")
-            return true
+            try fm.createDirectory(at: originalsRoot, withIntermediateDirectories: true)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            try encoder.encode(idx).write(to: originalsIndexURL, options: .atomic)
         } catch {
-            log("  \(tag) LỖI khôi phục \(file.relativePath): \(error.localizedDescription)")
-            return false
+            log("  LỖI lưu chỉ mục bản gốc: \(error.localizedDescription)")
         }
     }
 
+    private func originalBlobURL(_ entry: OriginalEntry) -> URL {
+        originalsBlobRoot.appendingPathComponent(entry.file)
+    }
+
+    /// Tập hash của mọi payload từng được áp (journal là nguồn sự thật).
+    /// Dùng để không bao giờ nhầm payload cũ thành "bản gốc".
+    private func knownPayloadHashes() -> Set<String> {
+        var set = Set<String>()
+        for rec in loadTransactions() {
+            for f in rec.files { set.insert(f.newSha256.lowercased()) }
+        }
+        return set
+    }
+
+    private func validStoredOriginal(for relativePath: String,
+                                     payloadHashes: Set<String>) -> (entry: OriginalEntry, data: Data)? {
+        let idx = loadOriginalsIndex()
+        guard let entry = idx[relativePath] else { return nil }
+        guard let data = try? Data(contentsOf: originalBlobURL(entry)) else { return nil }
+        let h = KoiPackage.sha256Hex(data)
+        guard h == entry.sha256, !payloadHashes.contains(h) else { return nil }
+        return (entry, data)
+    }
+
+    /// Lưu bản gốc sạch một lần duy nhất cho mỗi đường dẫn; không ghi đè bằng payload.
+    private func saveOriginalIfNeeded(relativePath: String, data: Data, sha256: String,
+                                      payloadHashes: Set<String>, log: (String) -> Void) {
+        guard !payloadHashes.contains(sha256) else { return }
+        if validStoredOriginal(for: relativePath, payloadHashes: payloadHashes) != nil { return }
+        do {
+            try fm.createDirectory(at: originalsBlobRoot, withIntermediateDirectories: true)
+            let fileName = KoiPackage.sha256Hex(Data(relativePath.utf8)) + ".bin"
+            let blobURL = originalsBlobRoot.appendingPathComponent(fileName)
+            try data.write(to: blobURL, options: .atomic)
+            let entry = OriginalEntry(
+                relativePath: relativePath,
+                file: fileName,
+                sha256: sha256,
+                size: UInt64(data.count),
+                savedAt: iso.string(from: Date())
+            )
+            var idx = loadOriginalsIndex()
+            idx[relativePath] = entry
+            persistOriginalsIndex(idx, log: log)
+            log("  lưu bản gốc \(relativePath) (\(data.count) B, sha256 \(sha256.prefix(12))…)")
+        } catch {
+            log("  LỖI lưu bản gốc \(relativePath): \(error.localizedDescription)")
+        }
+    }
+
+    /// Tìm bản gốc sạch cho một file: kho bản gốc → backup tx hiện tại → backup tx cũ.
+    /// Mọi ứng viên trùng hash payload đã biết đều bị loại.
+    private func findCleanOriginal(for file: TxFileRecord, dir: URL,
+                                   payloadHashes: Set<String>,
+                                   log: (String) -> Void) -> Data? {
+        if let stored = validStoredOriginal(for: file.relativePath, payloadHashes: payloadHashes) {
+            return stored.data
+        }
+        if let rel = file.backupFile {
+            let url = dir.appendingPathComponent(rel)
+            if let data = try? Data(contentsOf: url) {
+                let h = KoiPackage.sha256Hex(data)
+                if !payloadHashes.contains(h) && h != file.newSha256 {
+                    saveOriginalIfNeeded(relativePath: file.relativePath, data: data, sha256: h,
+                                         payloadHashes: payloadHashes, log: log)
+                    return data
+                }
+            }
+        }
+        for rec in loadTransactions() {
+            for old in rec.files where old.relativePath == file.relativePath {
+                guard let rel = old.backupFile else { continue }
+                let url = txDir(rec.id).appendingPathComponent(rel)
+                guard let data = try? Data(contentsOf: url) else { continue }
+                let h = KoiPackage.sha256Hex(data)
+                if !payloadHashes.contains(h) && h != old.newSha256 && h != file.newSha256 {
+                    saveOriginalIfNeeded(relativePath: file.relativePath, data: data, sha256: h,
+                                         payloadHashes: payloadHashes, log: log)
+                    return data
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Rollback / Restore
+
+    /// Trả một file về trạng thái gốc; trả về true nếu thành công.
+    /// - Đích không phải payload đã biết → đang là bản gốc (hoặc bản game tự cập nhật): giữ nguyên.
+    /// - Đích là payload (hoặc đã vắng) → ghi lại bản gốc sạch từ kho/backup nếu có.
+    /// - Không có bản gốc sạch → xoá payload để game tự tải lại, không để file kích hoạt nằm lại.
+    private func revertOne(_ file: TxFileRecord, containerPath: String, dir: URL,
+                           payloadHashes: Set<String>, tag: String,
+                           log: (String) -> Void) -> Bool {
+        let targetURL = URL(fileURLWithPath: containerPath + "/" + file.relativePath)
+        let exists = fm.fileExists(atPath: targetURL.path)
+        var targetData: Data?
+        if exists {
+            guard let data = try? Data(contentsOf: targetURL) else {
+                log("  \(tag) LỖI đọc \(file.relativePath)")
+                return false
+            }
+            targetData = data
+            let th = KoiPackage.sha256Hex(data)
+            if !payloadHashes.contains(th) {
+                saveOriginalIfNeeded(relativePath: file.relativePath, data: data, sha256: th,
+                                     payloadHashes: payloadHashes, log: log)
+                log("  \(tag) giữ nguyên bản gốc \(file.relativePath)")
+                return true
+            }
+        }
+
+        if let original = findCleanOriginal(for: file, dir: dir, payloadHashes: payloadHashes, log: log) {
+            let originalSHA = KoiPackage.sha256Hex(original)
+            if let cur = targetData, KoiPackage.sha256Hex(cur) == originalSHA {
+                log("  \(tag) bản gốc đã đúng \(file.relativePath)")
+                return true
+            }
+            do {
+                if fm.fileExists(atPath: targetURL.path) { try fm.removeItem(at: targetURL) }
+                try fm.createDirectory(at: targetURL.deletingLastPathComponent(),
+                                       withIntermediateDirectories: true)
+                try original.write(to: targetURL, options: .atomic)
+                let after = try Data(contentsOf: targetURL)
+                guard KoiPackage.sha256Hex(after) == originalSHA else {
+                    log("  \(tag) LỖI xác minh bản gốc \(file.relativePath)")
+                    return false
+                }
+                log("  \(tag) khôi phục bản gốc \(file.relativePath)")
+                return true
+            } catch {
+                log("  \(tag) LỖI khôi phục bản gốc \(file.relativePath): \(error.localizedDescription)")
+                return false
+            }
+        }
+
+        // Không có bản gốc sạch để trả lại: xoá payload, không giữ file kích hoạt.
+        if fm.fileExists(atPath: targetURL.path) {
+            do {
+                try fm.removeItem(at: targetURL)
+                log("  \(tag) xoá payload \(file.relativePath) (chưa có bản gốc lưu sẵn)")
+                return true
+            } catch {
+                log("  \(tag) LỖI xoá \(file.relativePath): \(error.localizedDescription)")
+                return false
+            }
+        }
+        log("  \(tag) đích \(file.relativePath) vắng và chưa có bản gốc lưu sẵn; game sẽ tải lại")
+        return true
+    }
+
     /// Rollback khi apply lỗi; dùng chung quy tắc với restore. Trả về false nếu còn file lỗi.
-    private func rollback(_ record: TxRecord, log: (String) -> Void) -> Bool {
+    private func rollback(_ record: TxRecord, payloadHashes: Set<String>,
+                          log: (String) -> Void) -> Bool {
         let dir = txDir(record.id)
         var ok = true
         for file in record.files.reversed() {
             if !revertOne(file, containerPath: record.containerPath, dir: dir,
-                          tag: "rollback", log: log) {
+                          payloadHashes: payloadHashes, tag: "rollback", log: log) {
                 ok = false
             }
         }
@@ -268,10 +415,11 @@ final class InjectionEngine {
             return true
         }
         let dir = txDir(rec.id)
+        let payloadHashes = knownPayloadHashes()
         var ok = true
         for file in rec.files.reversed() {
             if !revertOne(file, containerPath: rec.containerPath, dir: dir,
-                          tag: tag, log: log) {
+                          payloadHashes: payloadHashes, tag: tag, log: log) {
                 ok = false
             }
         }
@@ -293,8 +441,8 @@ final class InjectionEngine {
     }
 
     /// Restore một giao dịch đang ở `.applied` hoặc `.applying`.
-    /// Luôn xoá payload `.bytes` (để game tự tải/sinh lại bản gốc), không tin backup;
-    /// đồng thời dọn mọi giao dịch cũ còn treo ở `.applied`/`.applying`.
+    /// Trả lại bản gốc sạch cho từng file (từ kho bản gốc/backup sạch), không để
+    /// payload kích hoạt nằm lại; sau đó dọn mọi giao dịch cũ còn treo.
     func restore(txID: String, log: @escaping (String) -> Void = { _ in }) throws -> TxRecord {
         var record = try readJournal(txID)
         guard record.state == .applied || record.state == .applying else {
@@ -328,11 +476,12 @@ final class InjectionEngine {
         }
 
         let dir = txDir(txID)
+        let payloadHashes = knownPayloadHashes()
         log("tx \(txID): bắt đầu restore (\(record.files.count) file)")
         var failed: [String] = []
         for file in record.files.reversed() {
             if !revertOne(file, containerPath: record.containerPath, dir: dir,
-                          tag: "restore", log: log) {
+                          payloadHashes: payloadHashes, tag: "restore", log: log) {
                 failed.append(file.relativePath)
             }
         }
@@ -353,10 +502,13 @@ final class InjectionEngine {
     }
 
     /// Kiểm tra nhanh xem file đích có còn khớp sha256 của gói đã áp không.
-    /// Trả về nil nếu không đọc được file (chưa có grant sandbox / file vắng) — không kết luận sai.
+    /// Trả về nil nếu chưa đọc được container (chưa có grant sandbox) — không kết luận sai.
+    /// Trả về false nếu container đọc được nhưng file đích đã mất hoặc khác hash.
     func isApplied(_ record: TxRecord) -> Bool? {
+        guard fm.fileExists(atPath: record.containerPath) else { return nil }
         for file in record.files {
             let target = record.containerPath + "/" + file.relativePath
+            guard fm.fileExists(atPath: target) else { return false }
             guard let data = try? Data(contentsOf: URL(fileURLWithPath: target)) else { return nil }
             if KoiPackage.sha256Hex(data) != file.newSha256 { return false }
         }

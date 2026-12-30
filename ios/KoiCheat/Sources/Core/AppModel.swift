@@ -212,7 +212,7 @@ final class AppModel: ObservableObject {
             } else if restored {
                 self.activationStep = 0
                 self.status = "Đã khôi phục"
-                self.detail = "Đã đưa trò chơi về trạng thái gốc. Sẵn sàng kích hoạt lại."
+                self.detail = "Đã trả lại bản gốc cho trò chơi. Sẵn sàng kích hoạt lại."
             } else if self.lastError == nil && !self.busy {
                 self.activationStep = 0
                 self.status = "Chờ kích hoạt"
