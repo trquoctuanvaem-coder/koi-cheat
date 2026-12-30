@@ -270,7 +270,8 @@ final class AppModel: ObservableObject {
                 path: tx.containerPath,
                 bundleID: SandboxService.targetBundleID
             )
-            guard SandboxService.ensureGrant(for: restoreTarget, log: { line in self.log(line) }) else {
+            let grantOK = SandboxService.ensureGrant(for: restoreTarget, log: { line in self.log(line) })
+            if !grantOK && FileManager.default.fileExists(atPath: tx.containerPath) {
                 self.fail("Không có quyền truy cập vùng dữ liệu trò chơi.")
                 return
             }

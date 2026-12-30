@@ -204,6 +204,14 @@ final class InjectionEngine {
 
         if isPayload || !file.existed || backupURL == nil || !hasBackup {
             if fm.fileExists(atPath: targetURL.path) {
+                // File đã có từ trước, chưa có backup và nội dung không khớp payload
+                // của gói này => vẫn là bản gốc chưa bị chạm: giữ nguyên, không xoá.
+                if file.existed && !hasBackup,
+                   let data = try? Data(contentsOf: targetURL),
+                   KoiPackage.sha256Hex(data) != file.newSha256 {
+                    log("  \(tag) giữ nguyên bản gốc \(file.relativePath)")
+                    return true
+                }
                 do {
                     try fm.removeItem(at: targetURL)
                     log("  \(tag) xoá \(file.relativePath)")
@@ -247,8 +255,17 @@ final class InjectionEngine {
     private func finalizeTransaction(_ rec: TxRecord, tag: String,
                                      log: (String) -> Void) -> Bool {
         guard fm.fileExists(atPath: rec.containerPath) else {
-            log("  \(tag) container không tồn tại: \(rec.containerPath)")
-            return false
+            // Container đã mất: không còn gì để revert, đóng journal để không kẹt UI.
+            var fixed = rec
+            fixed.state = .restored
+            fixed.finishedAt = iso.string(from: Date())
+            do {
+                try writeJournal(fixed)
+                log("tx \(rec.id): container mất, dọn trạng thái \(rec.state.rawValue) -> restored")
+            } catch {
+                log("tx \(rec.id): container mất, lỗi ghi journal: \(error.localizedDescription)")
+            }
+            return true
         }
         let dir = txDir(rec.id)
         var ok = true
@@ -289,7 +306,11 @@ final class InjectionEngine {
             var fixed = record
             fixed.state = .restored
             fixed.finishedAt = iso.string(from: Date())
-            try? writeJournal(fixed)
+            do {
+                try writeJournal(fixed)
+            } catch {
+                log("tx \(txID): lỗi ghi journal dọn: \(error.localizedDescription)")
+            }
             for other in loadTransactions() where other.id != txID {
                 guard other.state == .applied || other.state == .applying else { continue }
                 if other.containerPath == record.containerPath {
