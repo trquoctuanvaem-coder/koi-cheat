@@ -575,7 +575,13 @@ def main() -> int:
         ported.append((tname + "." + mname, len(mdef.insns), len(mdef.ehs)))
 
     add_test_hook2(dst)
-    add_cd_bridge_hook(dst)
+    # Only hook LGameActorMgr.PostUpdateFrame when explicitly requested via KOI_CD_BRIDGE=1.
+    # Hooking PostUpdateFrame (lockstep in Project.Plugins_d) breaks skill upgrade (+), HP bar, and movement.
+    for _k in ("koi_cd_v1", "koi_skin_", "koi_apply"):
+        if _k not in dst.intern_strings:
+            dst.intern_strings.append(_k)
+    if os.environ.get("KOI_CD_BRIDGE", "") == "1":
+        add_cd_bridge_hook(dst)
 
     plain = ifix_writer.serialize(dst)
     b2 = ic.parse(plain)
