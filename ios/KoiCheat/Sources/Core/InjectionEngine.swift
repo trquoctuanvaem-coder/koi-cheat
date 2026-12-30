@@ -353,10 +353,11 @@ final class InjectionEngine {
     }
 
     /// Kiểm tra nhanh xem file đích có còn khớp sha256 của gói đã áp không.
-    func isApplied(_ record: TxRecord) -> Bool {
+    /// Trả về nil nếu không đọc được file (chưa có grant sandbox / file vắng) — không kết luận sai.
+    func isApplied(_ record: TxRecord) -> Bool? {
         for file in record.files {
             let target = record.containerPath + "/" + file.relativePath
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: target)) else { return false }
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: target)) else { return nil }
             if KoiPackage.sha256Hex(data) != file.newSha256 { return false }
         }
         return true

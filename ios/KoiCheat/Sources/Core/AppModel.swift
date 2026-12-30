@@ -13,6 +13,8 @@ final class AppModel: ObservableObject {
     @Published var targetContainer: TargetContainer?
     @Published var bundledPackage: KoiPackage?
     @Published var activeTransaction: TxRecord?
+    @Published var activeTxMatchesPackage = false
+    @Published var activeFilesIntact = false
     @Published var lastError: String?
 
     let engine: InjectionEngine
@@ -26,9 +28,28 @@ final class AppModel: ObservableObject {
 
     // MARK: - Derived State
 
+    /// Giao dịch đang treo (applied/applying) trong journal, bất kể còn khớp gói hiện tại hay không.
+    private var activeTx: TxRecord? {
+        guard let tx = activeTransaction else { return nil }
+        return (tx.state == .applied || tx.state == .applying) ? tx : nil
+    }
+
+    /// Chỉ coi là "đã kích hoạt" khi tx khớp đúng gói tích hợp hiện tại VÀ file trên đĩa còn nguyên hash.
     var hasAppliedTx: Bool {
-        guard let tx = activeTransaction else { return false }
-        return tx.state == .applied || tx.state == .applying
+        activeTx != nil && activeTxMatchesPackage && activeFilesIntact
+    }
+
+    /// Tx cũ từ IPA trước (hoặc file đích đã bị đổi/xoá) → cần cập nhật/kích hoạt lại.
+    var hasStalePackage: Bool {
+        activeTx != nil && !activeTxMatchesPackage
+    }
+
+    var hasRepairNeeded: Bool {
+        activeTx != nil && activeTxMatchesPackage && !activeFilesIntact
+    }
+
+    var hasPendingUpdate: Bool {
+        hasStalePackage || hasRepairNeeded
     }
 
     var canActivate: Bool {
@@ -36,7 +57,7 @@ final class AppModel: ObservableObject {
     }
 
     var canRestore: Bool {
-        !busy && hasAppliedTx
+        !busy && (hasAppliedTx || hasPendingUpdate)
     }
 
     var activationProgress: CGFloat {
@@ -110,15 +131,16 @@ final class AppModel: ObservableObject {
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            self.loadBundledPackageInternal()
-            self.reloadTransactionsInternal()
+            let pkg = self.loadBundledPackageInternal()
+            self.reloadTransactionsInternal(package: pkg)
         }
     }
 
-    private func loadBundledPackageInternal() {
+    @discardableResult
+    private func loadBundledPackageInternal() -> KoiPackage? {
         guard let url = Bundle.main.url(forResource: "koicheat", withExtension: "koi") else {
             fail("Thiếu dữ liệu cấu hình tích hợp trong ứng dụng.")
-            return
+            return nil
         }
         do {
             let pkg = try KoiPackage(url: url)
@@ -126,25 +148,67 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.async {
                 self.bundledPackage = pkg
             }
+            return pkg
         } catch {
             fail("Dữ liệu tích hợp không hợp lệ: \(error.localizedDescription)")
+            return nil
         }
     }
 
-    private func reloadTransactionsInternal(restored: Bool = false) {
+    /// Tx có đúng danh sách file + sha256 như gói tích hợp hiện tại không.
+    private static func txMatchesPackage(_ tx: TxRecord, _ pkg: KoiPackage) -> Bool {
+        guard tx.files.count == pkg.manifest.files.count else { return false }
+        var hashByPath: [String: String] = [:]
+        for f in tx.files { hashByPath[f.relativePath] = f.newSha256 }
+        for entry in pkg.manifest.files {
+            guard hashByPath[entry.path] == entry.sha256 else { return false }
+        }
+        return true
+    }
+
+    private func reloadTransactionsInternal(restored: Bool = false, package pkg: KoiPackage? = nil) {
         let records = engine.loadTransactions()
-        let latestApplied = records.first { $0.state == .applied || $0.state == .applying }
+        let active = records.filter { $0.state == .applied || $0.state == .applying }
+        let resolvedPkg = pkg ?? bundledPackage
+        let latestApplied = active.first { tx in
+            guard let p = resolvedPkg else { return false }
+            return Self.txMatchesPackage(tx, p)
+        } ?? active.first
+        var matchesPkg = false
+        var filesIntact = false
+        if let tx = latestApplied {
+            if let p = resolvedPkg {
+                matchesPkg = Self.txMatchesPackage(tx, p)
+            } else {
+                // Không có gói để đối chiếu: giữ trạng thái cũ để còn nút khôi phục.
+                matchesPkg = true
+            }
+            // nil = chưa đọc được (chưa có grant) → coi như còn nguyên, không báo động giả.
+            filesIntact = engine.isApplied(tx) ?? true
+        }
         DispatchQueue.main.async {
             self.activeTransaction = latestApplied
+            self.activeTxMatchesPackage = matchesPkg
+            self.activeFilesIntact = filesIntact
             if restored {
                 // Luôn mở khoá UI sau restore, kể cả khi còn tx khác chưa dọn được.
                 self.lastError = nil
                 self.busy = false
             }
-            if latestApplied != nil {
-                self.activationStep = 4
-                self.status = "Đã kích hoạt"
-                self.detail = "Đã áp dụng thành công. Sẵn sàng vào trận."
+            if let tx = latestApplied {
+                if matchesPkg && filesIntact {
+                    self.activationStep = 4
+                    self.status = "Đã kích hoạt"
+                    self.detail = "Đã áp dụng thành công. Sẵn sàng vào trận."
+                } else if !matchesPkg {
+                    self.activationStep = 0
+                    self.status = "Có bản cập nhật"
+                    self.detail = "Phiên bản mới đã sẵn sàng. Chạm để cập nhật vào trò chơi (tx \(tx.id.prefix(8)))."
+                } else {
+                    self.activationStep = 0
+                    self.status = "Cần kích hoạt lại"
+                    self.detail = "Dữ liệu trò chơi đã thay đổi. Chạm để đồng bộ lại."
+                }
             } else if restored {
                 self.activationStep = 0
                 self.status = "Đã khôi phục"
@@ -212,6 +276,24 @@ final class AppModel: ObservableObject {
 
             self.updateState(step: 2, status: "Đang xử lý", detail: "Đang đồng bộ thiết lập vào trò chơi...")
             do {
+                // Dọn mọi giao dịch cũ còn treo (kể cả payload cũ trong container) TRƯỚC khi áp gói mới.
+                // Nếu không dọn, tx cũ còn .applied sẽ khiến lần restore sau xoá nhầm payload mới.
+                let oldTxs = self.engine.loadTransactions().filter {
+                    $0.state == .applied || $0.state == .applying
+                }
+                for old in oldTxs {
+                    do {
+                        _ = try self.engine.restore(txID: old.id) { line in self.log(line) }
+                        self.log("Đã dọn giao dịch cũ \(old.id)")
+                    } catch InjectionError.notRestorable(let id) {
+                        self.log("Giao dịch cũ \(id) đã được dọn trước đó")
+                    } catch {
+                        self.log("Dọn giao dịch cũ \(old.id) lỗi: \(error.localizedDescription)")
+                        if old.containerPath == target.path {
+                            throw error
+                        }
+                    }
+                }
                 let record = try self.engine.apply(package: pkg, container: target) { line in
                     self.log(line)
                 }
@@ -219,13 +301,15 @@ final class AppModel: ObservableObject {
                 self.log("Kích hoạt xong — tx \(record.id)")
                 DispatchQueue.main.async {
                     self.activeTransaction = record
+                    self.activeTxMatchesPackage = true
+                    self.activeFilesIntact = true
                     self.activationStep = 4
                     self.status = "Đã kích hoạt"
-                    self.detail = "Đã áp dụng thành công. Sẵn sàng vào trận."
+                    self.detail = "Đã áp dụng thành công. Hãy tắt hẳn game rồi mở lại nếu game đang chạy."
                     self.busy = false
                 }
             } catch {
-                self.reloadTransactionsInternal()
+                self.reloadTransactionsInternal(package: pkg)
                 self.fail("Kích hoạt thất bại (đã tự hoàn tác): \(error.localizedDescription)")
             }
         }
@@ -235,6 +319,7 @@ final class AppModel: ObservableObject {
 
     func restoreOneTap() {
         guard canRestore, let tx = activeTransaction else { return }
+        let pkg = bundledPackage
         // Gọi từ main thread (Button action): chốt busy đồng bộ để chặn double-tap.
         busy = true
         lastError = nil
@@ -281,9 +366,9 @@ final class AppModel: ObservableObject {
                     self.log(line)
                 }
                 self.log("Khôi phục xong — tx \(tx.id)")
-                self.reloadTransactionsInternal(restored: true)
+                self.reloadTransactionsInternal(restored: true, package: pkg)
             } catch {
-                self.reloadTransactionsInternal()
+                self.reloadTransactionsInternal(package: pkg)
                 self.fail("Khôi phục thất bại: \(error.localizedDescription)")
             }
         }

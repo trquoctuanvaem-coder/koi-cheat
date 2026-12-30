@@ -405,10 +405,6 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     f_ui_tex_init = add_static("koi_s_uitex_init", t_int)
     f_act_cnt = add_static("koi_s_act_cnt", t_int)
     f_act_str = add_static("koi_s_act_str", t_str)
-    f_dbg_am = add_static("koi_s_dbg_am", t_int)
-    f_dbg_cam = add_static("koi_s_dbg_cam", t_int)
-    f_dbg_h = add_static("koi_s_dbg_h", t_int)
-    f_dbg_d = add_static("koi_s_dbg_d", t_int)
 
     boss_slots = []
     for bi in range(6):
@@ -1344,13 +1340,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     # Chi tinh ESP/monster o Repaint -> khong ton CPU cho MouseDown/Drag
     g.ldloc(L["etype"]); g.ldc_i4(7); g.emit("Ceq"); g.branch("Brfalse", "esp_done")
 
-    g.ldc_i4(0); g.emit("Stsfld", f_dbg_am)
-    g.ldc_i4(0); g.emit("Stsfld", f_dbg_cam)
-    g.ldc_i4(0); g.emit("Stsfld", f_dbg_h)
-    g.ldc_i4(0); g.emit("Stsfld", f_dbg_d)
     g.call(m_kf_am, 0); g.stloc(L["am"])
     g.ldloc(L["am"]); g.branch("Brfalse", "esp_done")
-    g.ldc_i4(1); g.emit("Stsfld", f_dbg_am)
 
     # ---- Camera.main MOI MOI FRAME (khong cache 30f -> bam sat chuyen dong dich) ----
     g.ldc_i4(0); g.stloc(L["cam_ok"])
@@ -1362,7 +1353,6 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["cam"]); g.branch("Brfalse", "need_cam_done")
     g.ldloc(L["cam"]); g.call(m_obj_bool, 1); g.branch("Brfalse", "need_cam_done")
     g.ldc_i4(1); g.stloc(L["cam_ok"])
-    g.ldc_i4(1); g.emit("Stsfld", f_dbg_cam)
     g.label("need_cam_done")
 
     # ---- MinimapSys + SLevelContext MOI FRAME (minimap bam sat, khong tre 30f) ----
@@ -1996,8 +1986,6 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["draw"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["draw"])
         g.branch("Br", "hero_loop")
         g.label("hero_end")
-        g.ldloc(L["count"]); g.emit("Stsfld", f_dbg_h)
-        g.ldloc(L["draw"]); g.emit("Stsfld", f_dbg_d)
 
     esp_loop()
 

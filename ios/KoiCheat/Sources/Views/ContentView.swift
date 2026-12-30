@@ -228,16 +228,21 @@ struct ContentView: View {
 
     private var stateBadge: some View {
         let isDone = model.hasAppliedTx && !model.busy
-        let isErr = model.lastError != nil && !model.busy
+        let isUpdate = model.hasStalePackage && !model.busy
+        let isRepair = model.hasRepairNeeded && !model.busy
+        let isErr = model.lastError != nil && !model.busy && !isUpdate && !isRepair
         let label: String = {
             if model.busy { return "Đang xử lý" }
             if isDone { return "Đã kích hoạt" }
+            if isUpdate { return "Có bản cập nhật" }
+            if isRepair { return "Cần kích hoạt lại" }
             if isErr { return "Chưa hoàn tất" }
             return "Chờ kích hoạt"
         }()
         let dotColor: Color = {
             if model.busy { return CrimsonPalette.accentAmber }
             if isDone { return CrimsonPalette.activeGreen }
+            if isUpdate || isRepair { return CrimsonPalette.runningOrange }
             if isErr { return CrimsonPalette.dangerRed }
             return CrimsonPalette.textSecondary
         }()
@@ -326,6 +331,27 @@ struct ContentView: View {
                         title: "Hiệu ứng hoạt động",
                         value: "Đang bật",
                         valueColor: CrimsonPalette.runningOrange
+                    )
+                } else if model.hasPendingUpdate {
+                    statusRow(
+                        dotColor: CrimsonPalette.activeGreen,
+                        title: "Kết nối trò chơi",
+                        value: "Hoàn tất",
+                        valueColor: CrimsonPalette.activeGreen
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: CrimsonPalette.runningOrange,
+                        title: model.hasStalePackage ? "Đồng bộ phiên bản mới" : "Đồng bộ lại dữ liệu",
+                        value: "Sẵn sàng",
+                        valueColor: CrimsonPalette.runningOrange
+                    )
+                    rowDivider
+                    statusRow(
+                        dotColor: CrimsonPalette.textMuted,
+                        title: "Hiệu ứng hoạt động",
+                        value: model.hasStalePackage ? "Chờ cập nhật" : "Chờ kích hoạt lại",
+                        valueColor: CrimsonPalette.textMuted
                     )
                 } else {
                     statusRow(
@@ -429,6 +455,12 @@ struct ContentView: View {
                             .tint(.white)
                     } else if model.hasAppliedTx {
                         Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 18, weight: .bold))
+                    } else if model.hasStalePackage {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .font(.system(size: 18, weight: .bold))
+                    } else if model.hasRepairNeeded {
+                        Image(systemName: "arrow.clockwise.circle.fill")
                             .font(.system(size: 18, weight: .bold))
                     } else {
                         Image(systemName: "flame.fill")
@@ -554,8 +586,10 @@ struct ContentView: View {
     }
 
     private var primaryButtonTitle: String {
-        if model.busy { return "Đang kích hoạt..." }
+        if model.busy { return "Đang xử lý..." }
         if model.hasAppliedTx { return "Đã kích hoạt" }
+        if model.hasStalePackage { return "Cập nhật" }
+        if model.hasRepairNeeded { return "Kích hoạt lại" }
         return "Kích hoạt"
     }
 }
