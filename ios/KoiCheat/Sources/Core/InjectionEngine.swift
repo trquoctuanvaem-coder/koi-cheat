@@ -37,6 +37,8 @@ enum InjectionError: LocalizedError {
     case alreadyRestored
     case missingBackup(String)
     case targetMissing(String)
+    case notRestorable(String)
+    case revertFailed([String])
 
     var errorDescription: String? {
         switch self {
@@ -44,6 +46,9 @@ enum InjectionError: LocalizedError {
         case .alreadyRestored: return "Giao dịch đã được khôi phục từ trước"
         case .missingBackup(let p): return "Thiếu bản backup: \(p)"
         case .targetMissing(let p): return "Container không tồn tại: \(p)"
+        case .notRestorable(let id): return "Giao dịch \(id) không ở trạng thái có thể khôi phục"
+        case .revertFailed(let paths):
+            return "Không thể xoá/khôi phục: \(paths.joined(separator: ", "))"
         }
     }
 }
@@ -174,8 +179,8 @@ final class InjectionEngine {
             return record
         } catch {
             log("tx \(txid): lỗi — \(error.localizedDescription); rollback…")
-            rollback(record, log: log)
-            record.state = .rolledBack
+            let rbOK = rollback(record, log: log)
+            record.state = rbOK ? .rolledBack : .applying
             record.finishedAt = iso.string(from: Date())
             try? writeJournal(record)
             throw error
@@ -184,79 +189,145 @@ final class InjectionEngine {
 
     // MARK: - Rollback / Restore
 
-    /// Khôi phục theo chiều ngược lại; dùng chung cho rollback khi apply lỗi.
-    private func rollback(_ record: TxRecord, log: (String) -> Void) {
-        let dir = txDir(record.id)
-        for file in record.files.reversed() {
-            let target = record.containerPath + "/" + file.relativePath
-            let targetURL = URL(fileURLWithPath: target)
-            if file.existed, let backupRel = file.backupFile {
-                let backupURL = dir.appendingPathComponent(backupRel)
-                if fm.fileExists(atPath: backupURL.path) {
-                    do {
-                        if fm.fileExists(atPath: target) { try fm.removeItem(at: targetURL) }
-                        try fm.createDirectory(at: targetURL.deletingLastPathComponent(),
-                                               withIntermediateDirectories: true)
-                        try fm.copyItem(at: backupURL, to: targetURL)
-                        log("  rollback khôi phục \(file.relativePath)")
-                    } catch {
-                        log("  rollback LỖI khôi phục \(file.relativePath): \(error.localizedDescription)")
-                    }
-                } else {
-                    log("  rollback thiếu backup \(file.relativePath)")
-                }
-            } else {
-                if fm.fileExists(atPath: target) {
-                    do {
-                        try fm.removeItem(at: targetURL)
-                        log("  rollback xoá \(file.relativePath)")
-                    } catch {
-                        log("  rollback LỖI xoá \(file.relativePath): \(error.localizedDescription)")
-                    }
+    /// Xoá/khôi phục một file trong giao dịch; trả về true nếu thành công.
+    /// File payload `.bytes` LUÔN bị xoá thay vì tin backup: backup có thể là bản
+    /// đã nhiễm payload từ lần trước, khôi phục nó sẽ trả lại file lỗi. Xoá đi để
+    /// game tự tải/sinh lại bản gốc sạch từ kho của nó.
+    /// File không phải payload: phục hồi từ backup nếu có, thiếu backup thì xoá.
+    private func revertOne(_ file: TxFileRecord, containerPath: String, dir: URL,
+                           tag: String, log: (String) -> Void) -> Bool {
+        let targetURL = URL(fileURLWithPath: containerPath + "/" + file.relativePath)
+        let isPayload = file.relativePath.lowercased().hasSuffix(".bytes")
+        let backupRel = file.backupFile
+        let backupURL = backupRel.map { dir.appendingPathComponent($0) }
+        let hasBackup = backupURL.map { fm.fileExists(atPath: $0.path) } ?? false
+
+        if isPayload || !file.existed || backupURL == nil || !hasBackup {
+            if fm.fileExists(atPath: targetURL.path) {
+                do {
+                    try fm.removeItem(at: targetURL)
+                    log("  \(tag) xoá \(file.relativePath)")
+                } catch {
+                    log("  \(tag) LỖI xoá \(file.relativePath): \(error.localizedDescription)")
+                    return false
                 }
             }
+            return true
+        }
+
+        do {
+            if fm.fileExists(atPath: targetURL.path) { try fm.removeItem(at: targetURL) }
+            try fm.createDirectory(at: targetURL.deletingLastPathComponent(),
+                                   withIntermediateDirectories: true)
+            try fm.copyItem(at: backupURL!, to: targetURL)
+            log("  \(tag) khôi phục \(file.relativePath)")
+            return true
+        } catch {
+            log("  \(tag) LỖI khôi phục \(file.relativePath): \(error.localizedDescription)")
+            return false
         }
     }
 
-    /// Restore một giao dịch đã apply (hoặc đang dở dang).
+    /// Rollback khi apply lỗi; dùng chung quy tắc với restore. Trả về false nếu còn file lỗi.
+    private func rollback(_ record: TxRecord, log: (String) -> Void) -> Bool {
+        let dir = txDir(record.id)
+        var ok = true
+        for file in record.files.reversed() {
+            if !revertOne(file, containerPath: record.containerPath, dir: dir,
+                          tag: "rollback", log: log) {
+                ok = false
+            }
+        }
+        return ok
+    }
+
+    /// Dọn một giao dịch cũ còn treo: revert file của nó rồi mới đánh dấu `.restored`.
+    /// Nếu revert lỗi thì giữ nguyên trạng thái để còn thử lại (không đánh dấu sạch giả).
+    @discardableResult
+    private func finalizeTransaction(_ rec: TxRecord, tag: String,
+                                     log: (String) -> Void) -> Bool {
+        guard fm.fileExists(atPath: rec.containerPath) else {
+            log("  \(tag) container không tồn tại: \(rec.containerPath)")
+            return false
+        }
+        let dir = txDir(rec.id)
+        var ok = true
+        for file in rec.files.reversed() {
+            if !revertOne(file, containerPath: rec.containerPath, dir: dir,
+                          tag: tag, log: log) {
+                ok = false
+            }
+        }
+        guard ok else {
+            log("tx \(rec.id): dọn thất bại, giữ trạng thái \(rec.state.rawValue)")
+            return false
+        }
+        var fixed = rec
+        fixed.state = .restored
+        fixed.finishedAt = iso.string(from: Date())
+        do {
+            try writeJournal(fixed)
+            log("tx \(rec.id): dọn trạng thái \(rec.state.rawValue) -> restored")
+            return true
+        } catch {
+            log("tx \(rec.id): lỗi ghi journal dọn: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// Restore một giao dịch đang ở `.applied` hoặc `.applying`.
+    /// Luôn xoá payload `.bytes` (để game tự tải/sinh lại bản gốc), không tin backup;
+    /// đồng thời dọn mọi giao dịch cũ còn treo ở `.applied`/`.applying`.
     func restore(txID: String, log: @escaping (String) -> Void = { _ in }) throws -> TxRecord {
         var record = try readJournal(txID)
-        guard record.state != .restored else { throw InjectionError.alreadyRestored }
-        guard record.state != .rolledBack else {
-            record.state = .rolledBack
-            return record
+        guard record.state == .applied || record.state == .applying else {
+            throw InjectionError.notRestorable(txID)
         }
         guard fm.fileExists(atPath: record.containerPath) else {
+            // Container đã mất: vẫn đánh dấu tx hiện tại + các tx treo cùng đích để
+            // không kẹt UI ở "Đã kích hoạt" mà restore thì luôn thất bại.
+            var fixed = record
+            fixed.state = .restored
+            fixed.finishedAt = iso.string(from: Date())
+            try? writeJournal(fixed)
+            for other in loadTransactions() where other.id != txID {
+                guard other.state == .applied || other.state == .applying else { continue }
+                if other.containerPath == record.containerPath {
+                    // Cùng container đã mất: không còn gì để revert, chỉ đóng journal.
+                    var f2 = other
+                    f2.state = .restored
+                    f2.finishedAt = iso.string(from: Date())
+                    try? writeJournal(f2)
+                    log("tx \(other.id): dọn trạng thái \(other.state.rawValue) -> restored (container mất)")
+                } else {
+                    _ = finalizeTransaction(other, tag: "restore", log: log)
+                }
+            }
             throw InjectionError.targetMissing(record.containerPath)
         }
 
         let dir = txDir(txID)
         log("tx \(txID): bắt đầu restore (\(record.files.count) file)")
+        var failed: [String] = []
         for file in record.files.reversed() {
-            let target = record.containerPath + "/" + file.relativePath
-            let targetURL = URL(fileURLWithPath: target)
-            if file.existed {
-                guard let backupRel = file.backupFile else {
-                    throw InjectionError.missingBackup(file.relativePath)
-                }
-                let backupURL = dir.appendingPathComponent(backupRel)
-                guard fm.fileExists(atPath: backupURL.path) else {
-                    throw InjectionError.missingBackup(file.relativePath)
-                }
-                if fm.fileExists(atPath: target) { try fm.removeItem(at: targetURL) }
-                try fm.createDirectory(at: targetURL.deletingLastPathComponent(),
-                                       withIntermediateDirectories: true)
-                try fm.copyItem(at: backupURL, to: targetURL)
-                log("  khôi phục \(file.relativePath)")
-            } else if fm.fileExists(atPath: target) {
-                try fm.removeItem(at: targetURL)
-                log("  xoá \(file.relativePath)")
+            if !revertOne(file, containerPath: record.containerPath, dir: dir,
+                          tag: "restore", log: log) {
+                failed.append(file.relativePath)
             }
+        }
+        guard failed.isEmpty else {
+            throw InjectionError.revertFailed(failed)
         }
         record.state = .restored
         record.finishedAt = iso.string(from: Date())
         try writeJournal(record)
         log("tx \(txID): restored")
+
+        // Dọn mọi tx khác còn treo để không kẹt trạng thái "đã kích hoạt".
+        for other in loadTransactions() where other.id != txID {
+            guard other.state == .applied || other.state == .applying else { continue }
+            _ = finalizeTransaction(other, tag: "restore", log: log)
+        }
         return record
     }
 

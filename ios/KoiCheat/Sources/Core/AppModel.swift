@@ -27,7 +27,8 @@ final class AppModel: ObservableObject {
     // MARK: - Derived State
 
     var hasAppliedTx: Bool {
-        activeTransaction?.state == .applied
+        guard let tx = activeTransaction else { return false }
+        return tx.state == .applied || tx.state == .applying
     }
 
     var canActivate: Bool {
@@ -130,15 +131,24 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func reloadTransactionsInternal() {
+    private func reloadTransactionsInternal(restored: Bool = false) {
         let records = engine.loadTransactions()
-        let latestApplied = records.first { $0.state == .applied }
+        let latestApplied = records.first { $0.state == .applied || $0.state == .applying }
         DispatchQueue.main.async {
             self.activeTransaction = latestApplied
+            if restored {
+                // Luôn mở khoá UI sau restore, kể cả khi còn tx khác chưa dọn được.
+                self.lastError = nil
+                self.busy = false
+            }
             if latestApplied != nil {
                 self.activationStep = 4
                 self.status = "Đã kích hoạt"
                 self.detail = "Đã áp dụng thành công. Sẵn sàng vào trận."
+            } else if restored {
+                self.activationStep = 0
+                self.status = "Đã khôi phục"
+                self.detail = "Đã đưa trò chơi về trạng thái gốc. Sẵn sàng kích hoạt lại."
             } else if self.lastError == nil && !self.busy {
                 self.activationStep = 0
                 self.status = "Chờ kích hoạt"
@@ -151,13 +161,12 @@ final class AppModel: ObservableObject {
 
     func activateOneTap() {
         guard canActivate, let pkg = bundledPackage else { return }
-        DispatchQueue.main.async {
-            self.busy = true
-            self.lastError = nil
-            self.activationStep = 1
-            self.status = "Đang xử lý"
-            self.detail = "Đang đồng bộ thiết lập vào trò chơi..."
-        }
+        // Gọi từ main thread (Button action): chốt busy đồng bộ để chặn double-tap.
+        busy = true
+        lastError = nil
+        activationStep = 1
+        status = "Đang xử lý"
+        detail = "Đang đồng bộ thiết lập vào trò chơi..."
         log("Bắt đầu kích hoạt 1 chạm: \(pkg.manifest.id)")
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -226,13 +235,12 @@ final class AppModel: ObservableObject {
 
     func restoreOneTap() {
         guard canRestore, let tx = activeTransaction else { return }
-        DispatchQueue.main.async {
-            self.busy = true
-            self.lastError = nil
-            self.activationStep = 2
-            self.status = "Đang xử lý"
-            self.detail = "Đang khôi phục thiết lập gốc của trò chơi..."
-        }
+        // Gọi từ main thread (Button action): chốt busy đồng bộ để chặn double-tap.
+        busy = true
+        lastError = nil
+        activationStep = 2
+        status = "Đang xử lý"
+        detail = "Đang khôi phục thiết lập gốc của trò chơi..."
         log("Bắt đầu khôi phục tx \(tx.id)")
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -257,18 +265,22 @@ final class AppModel: ObservableObject {
                 }
             }
 
+            let restoreTarget = TargetContainer(
+                id: URL(fileURLWithPath: tx.containerPath).lastPathComponent,
+                path: tx.containerPath,
+                bundleID: SandboxService.targetBundleID
+            )
+            guard SandboxService.ensureGrant(for: restoreTarget, log: { line in self.log(line) }) else {
+                self.fail("Không có quyền truy cập vùng dữ liệu trò chơi.")
+                return
+            }
+
             do {
                 _ = try self.engine.restore(txID: tx.id) { line in
                     self.log(line)
                 }
                 self.log("Khôi phục xong — tx \(tx.id)")
-                DispatchQueue.main.async {
-                    self.activeTransaction = nil
-                    self.activationStep = 0
-                    self.status = "Đã khôi phục"
-                    self.detail = "Đã đưa trò chơi về trạng thái gốc. Sẵn sàng kích hoạt lại."
-                    self.busy = false
-                }
+                self.reloadTransactionsInternal(restored: true)
             } catch {
                 self.reloadTransactionsInternal()
                 self.fail("Khôi phục thất bại: \(error.localizedDescription)")

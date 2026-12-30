@@ -1,0 +1,1365 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KoiCheat iOS — Demo ESP V2 (chưa áp dụng)</title>
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#14171c; --panel2:#1a1e25; --line:#2a303a;
+    --txt:#eef2f7; --muted:#8b95a5; --gold:#f0a64a; --red:#ff5a5a;
+    --cyan:#57c8ff; --green:#35d07f; --blue:#42a8ff;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font-family:"Segoe UI","Inter",system-ui,-apple-system,sans-serif}
+  body{background:
+    radial-gradient(1100px 500px at 10% -10%, rgba(87,200,255,.06), transparent 60%),
+    radial-gradient(900px 480px at 100% 0%, rgba(240,166,74,.06), transparent 60%);}
+  .wrap{max-width:1760px;margin:0 auto;padding:18px 20px 40px}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:14px}
+  .top h1{font-size:19px;margin:0;letter-spacing:.2px}
+  .top h1 em{font-style:normal;color:var(--gold)}
+  .top p{margin:4px 0 0;color:var(--muted);font-size:12.5px}
+  .badge{font-size:11.5px;font-weight:700;color:#ffd9a0;background:rgba(240,166,74,.12);border:1px solid rgba(240,166,74,.38);padding:7px 11px;border-radius:999px;white-space:nowrap}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+  @media (max-width:1260px){.layout{grid-template-columns:1fr}}
+  .stagebox{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;box-shadow:0 22px 60px rgba(0,0,0,.45)}
+  .stagehead{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:2px 4px 9px;color:var(--muted);font-size:12px}
+  .stagehead b{color:var(--txt);font-weight:600}
+  canvas#stage{width:100%;height:auto;display:block;border-radius:10px;background:#0f2418;border:1px solid #222a34}
+  .hint{margin:8px 4px 0;color:var(--muted);font-size:11.5px;line-height:1.5}
+  aside.panel{background:linear-gradient(180deg,rgba(26,30,37,.97),rgba(18,21,26,.97));border:1px solid var(--line);border-radius:14px;padding:14px 14px 16px}
+  aside h2{font-size:13px;margin:0 0 10px;color:var(--gold);text-transform:uppercase;letter-spacing:.6px}
+  .presets,.styles{display:grid;grid-template-columns:1fr;gap:7px;margin-bottom:14px}
+  button.preset,button.stylebtn{appearance:none;border:1px solid var(--line);background:#12151a;color:var(--txt);border-radius:9px;padding:9px 11px;text-align:left;cursor:pointer;font-size:12.5px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px;transition:.15s}
+  button.preset:hover,button.stylebtn:hover{border-color:rgba(87,200,255,.55)}
+  button.preset.on,button.stylebtn.on{border-color:rgba(240,166,74,.75);background:rgba(240,166,74,.10);color:#ffdca8}
+  button.preset small,button.stylebtn small{color:var(--muted);font-weight:500;font-size:11px;text-align:right}
+  .togs{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin:8px 0 14px}
+  .tog{display:flex;align-items:center;gap:7px;font-size:12px;color:#cfd7e3;cursor:pointer;user-select:none}
+  .tog input{accent-color:#f0a64a;width:14px;height:14px}
+  .legend{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:9px;font-size:12px;line-height:1.45}
+  .row{display:flex;gap:9px;align-items:flex-start}
+  .ico{width:24px;height:24px;flex:0 0 24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;border:2px solid var(--red);background:#1c2530;margin-top:1px;overflow:hidden}
+  .ico img{width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+  .ico.diamond{border-radius:3px;overflow:visible;border:0;background:none;margin-top:2px}
+  .ico.diamond i{display:block;width:15px;height:15px;transform:rotate(45deg);background:linear-gradient(135deg,#c9fff1,#00e6a0 45%,#00a86b);border:2px solid rgba(0,35,22,.85);box-shadow:inset 0 0 0 1px rgba(230,255,246,.9)}
+  .ico.bar{border-radius:2px;height:6px;width:26px;flex-basis:26px;border:0;background:linear-gradient(90deg,#42a8ff 70%,#0b1725 70%);margin-top:9px;overflow:visible}
+  .ico.sk.cd{filter:brightness(.55)}
+  .legend b{color:#f4f7fb}
+  .legend em{font-style:normal;color:#ffce85}
+  .note{margin-top:12px;padding:9px 10px;border-radius:9px;background:rgba(87,200,255,.06);border:1px solid rgba(87,200,255,.22);color:#b8d9ee;font-size:11.5px;line-height:1.5}
+  .state-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{font-size:10.5px;padding:3px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .chip.on{color:#9fe7c0;border-color:rgba(53,208,127,.5);background:rgba(53,208,127,.08)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Demo <em>ESP V2</em> — KoiCheat iOS · Liên Quân Mobile</h1>
+      <p>Bản xem trước bố cục & ngữ nghĩa Bổ Trợ / Hồi Chiêu. <b>Chưa áp dụng vào code build.</b></p>
+    </div>
+    <div class="badge">BẢN DEMO — CHỜ DUYỆT</div>
+  </div>
+
+  <div class="layout">
+    <div>
+      <div class="stagebox">
+        <div class="stagehead">
+          <span><b>Khung chiến đấu (mô phỏng 1280×720)</b> — 5 tướng địch</span>
+          <span id="stagePreset">Đang hồi chiêu hỗn hợp</span>
+        </div>
+        <canvas id="stage" width="1280" height="720"></canvas>
+        <div class="hint">Bố cục HUD giữa trên (sát mép trên): mỗi tướng địch xếp dọc <b>Kim cương xanh → Icon tướng tròn viền đỏ → thanh mảnh xanh → Icon Bổ Trợ tròn</b> (dùng đúng icon phép của tướng địch, <b>không hiển thị hồi chiêu ở trên</b>). Chiêu cuối &amp; hồi chiêu S1/S2/S3 + khoảng cách đặt dưới chân địch, dùng đúng icon chiêu của tướng. Trên người địch có 3 kiểu để chọn ở bảng phải: <b>V2</b> (khung kính + HP dọc), <b>V3 Vòng Chiến Thuật</b> (vòng HP quanh icon tướng + góc vát đổi màu theo trạng thái + skill toả quạt + radar quét dưới chân), <b>V3 Thẻ Hologram</b> (thẻ vát góc + scanline + lục giác + HP segment + badge Bổ Trợ). Tất cả đều không đè thanh máu gốc của game. Minimap: icon tướng tròn viền đỏ.</div>
+      </div>
+    </div>
+
+    <aside class="panel">
+      <h2>Kịch bản xem</h2>
+      <div class="presets">
+        <button class="preset on" data-preset="mixed">Hỗn hợp (đang hồi chiêu) <small>mặc định</small></button>
+        <button class="preset" data-preset="ready">Tất cả sẵn sàng <small>icon sáng</small></button>
+        <button class="preset" data-preset="minimal">Chỉ HUD + Minimap <small>kiểm tra lớp trên</small></button>
+      </div>
+
+      <h2>Kiểu ESP địch</h2>
+      <div class="styles" id="styles">
+        <button class="stylebtn" data-style="v2">V2 hiện tại <small>khung kính + HP dọc</small></button>
+        <button class="stylebtn on" data-style="ring">V3 · Vòng Chiến Thuật <small>vòng HP quanh tướng + skill toả quạt</small></button>
+        <button class="stylebtn" data-style="holo">V3 · Thẻ Hologram <small>thẻ scan + HP segment + hex</small></button>
+      </div>
+
+      <h2>Bật / tắt lớp ESP</h2>
+      <div class="togs" id="togs"></div>
+
+      <h2>Chú thích Bổ Trợ &amp; Hồi Chiêu</h2>
+      <div class="legend">
+        <div class="row"><span class="ico diamond"><i></i></span><div><b>Kim cương xanh</b> — dấu hiệu tướng địch trong cột HUD phía trên.</div></div>
+        <div class="row"><span class="ico"><img src="icons/raz.jpg" alt=""></span><div><b>Icon tướng tròn viền đỏ</b> — chân dung tướng địch (thu tròn, viền đỏ).</div></div>
+        <div class="row"><span class="ico bar"></span><div><b>Thanh mảnh xanh</b> — tỉ lệ máu hiện tại của tướng địch.</div></div>
+        <div class="row"><span class="ico"><img src="icons_spells/suy-nhuoc.png" alt=""></span><div><b>Icon Bổ Trợ tròn</b> — trong cột HUD trên, dùng đúng icon phép Bổ Trợ của tướng địch. <em>Không hiển thị hồi chiêu ở trên.</em></div></div>
+        <div class="row"><span class="ico sk"><img src="icons_skills/raz_1.png" alt=""></span><span class="ico sk cd"><img src="icons_skills/raz_2.png" alt=""></span><span class="ico sk"><img src="icons_skills/raz_3.png" alt=""></span><div><b>3 icon tròn S1/S2/S3 dưới chân địch</b> — đúng icon chiêu thức của chính tướng đó (S3 là chiêu cuối). <em>Đang hồi:</em> icon tối + số giây CD. <em>Sẵn sàng:</em> icon sáng. Kèm <b>khoảng cách</b> (m) ngay bên dưới.</div></div>
+        <div class="row"><span class="ico"><img src="icons/raz.jpg" alt=""></span><div><b>Hộp 4 góc L + icon tướng tròn giữa khung + vòng mượt dưới chân</b> — khung kính có icon tướng thu tròn ở giữa; <b>thanh máu dọc nằm sát cạnh trái bên trong khung</b> (không đè thanh máu gốc game), số máu gọn ở đáy khung; tên tướng dạng pill trong đỉnh khung; nhãn THẤP MÁU nhấp nháy khi dưới 35%.</div></div>
+      </div>
+      <div class="note">Slot đọc trực tiếp từ <b>ActorLinker.SkillControl.SkillSlotArray</b> trong OnGUI, null-guard từng slot (slot null thì bỏ qua, không làm abort OnGUI). Không hook lại <b>PostUpdateFrame</b>. Minimap dùng mask tròn bake 1 lần ở <b>LobbyLogic.LateUpdate</b>; OnGUI tuyệt đối không ReadPixels/SetPixel.</div>
+      <div class="state-chips" id="chips"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function() {
+  const cv = document.getElementById('stage');
+  const ctx = cv.getContext('2d');
+  const W = 1280, H = 720;
+
+  const HEROES = {
+    raz:      { name: 'Raz',      id: 131, img: 'icons/raz.jpg',      hpMax: 3420, hp: 2871, color: '#e05a2b', dist: 8,  x: 402, y: 432,
+                skills: ['icons_skills/raz_1.png', 'icons_skills/raz_2.png', 'icons_skills/raz_3.png'], summon: 'suy-nhuoc' },
+    tulen:    { name: 'Tulen',    id: 152, img: 'icons/tulen.jpg',    hpMax: 3180, hp: 1971, color: '#8e5cff', dist: 12, x: 628, y: 388,
+                skills: ['icons_skills/tulen_1.png', 'icons_skills/tulen_2.png', 'icons_skills/tulen_3.png'], summon: 'toc-bien' },
+    violet:   { name: 'Violet',   id: 126, img: 'icons/violet.jpg',   hpMax: 2950, hp: 914,  color: '#b04cff', dist: 15, x: 846, y: 468,
+                skills: ['icons_skills/violet_1.png', 'icons_skills/violet_2.png', 'icons_skills/violet_3.png'], summon: 'toc-bien' },
+    zuka:     { name: 'Zuka',     id: 133, img: 'icons/zuka.jpg',     hpMax: 4010, hp: 3769, color: '#ff8a3c', dist: 10, x: 1012, y: 352,
+                skills: ['icons_skills/zuka_1.png', 'icons_skills/zuka_2.png', 'icons_skills/zuka_3.png'], summon: 'trung-tri' },
+    charlotte:{ name: 'Charlotte',id: 167, img: 'icons/charlotte.jpg',hpMax: 3640, hp: 2475, color: '#4aa8ff', dist: 14, x: 506, y: 574,
+                skills: ['icons_skills/charlotte_1.png', 'icons_skills/charlotte_2.png', 'icons_skills/charlotte_3.png'], summon: 'thanh-tay' },
+  };
+
+  // Icon Bổ Trợ thật từ game (nguồn dữ liệu chính thức Liên Quân Mobile)
+  const SPELLS = {
+    'suy-nhuoc': { name: 'Suy Nhược', img: 'icons_spells/suy-nhuoc.png' },
+    'toc-bien':  { name: 'Tốc Biến',  img: 'icons_spells/toc-bien.png' },
+    'thanh-tay': { name: 'Thanh Tẩy', img: 'icons_spells/thanh-tay.png' },
+    'ngat-ngu':  { name: 'Ngất Ngư',  img: 'icons_spells/ngat-ngu.png' },
+    'cap-cuu':   { name: 'Cấp Cứu',   img: 'icons_spells/cap-cuu.png' },
+    'gam-thet':  { name: 'Gầm Thét',  img: 'icons_spells/gam-thet.png' },
+    'trung-tri': { name: 'Trừng Trị', img: 'icons_spells/trung-tri.png' },
+    'boc-pha':   { name: 'Bộc Phá',   img: 'icons_spells/boc-pha.png' },
+    'toc-hanh':  { name: 'Tốc Hành',  img: 'icons_spells/toc-hanh.png' },
+  };
+
+  // S: S1/S2/S3 (slot 1/2/3, S3 = Chiêu cuối), icon lấy đúng theo tướng. sum: Bổ Trợ (slot 5). cd = giây còn lại (0 = sẵn sàng)
+  const ENEMIES = [
+    { key:'raz',       s1:5,  s2:0, s3:18, sum:42 },
+    { key:'tulen',     s1:0,  s2:6, s3:27, sum:0  },
+    { key:'violet',    s1:2,  s2:0, s3:0,  sum:18 },
+    { key:'zuka',      s1:0,  s2:0, s3:0,  sum:0  },
+    { key:'charlotte', s1:0,  s2:1, s3:12, sum:66 },
+  ];
+
+  const state = {
+    preset: 'mixed',
+    espStyle: 'ring',
+    layers: { hud:true, minimap:true, box:true, hp:true, ring:true, name:true, skills:true, dist:true },
+  };
+
+  const layerDefs = [
+    ['hud', 'HUD phía trên'],
+    ['minimap', 'Minimap tròn'],
+    ['box', 'Hộp 4 góc L + icon tướng'],
+    ['hp', 'Thanh máu dọc trong khung + THẤP MÁU'],
+    ['ring', 'Vòng mượt dưới chân'],
+    ['name', 'Tên tướng'],
+    ['skills', 'Icon S1/S2/S3 dưới chân'],
+    ['dist', 'Khoảng cách'],
+  ];
+  const togsEl = document.getElementById('togs');
+  layerDefs.forEach(([k, label]) => {
+    const l = document.createElement('label');
+    l.className = 'tog';
+    l.innerHTML = `<input type="checkbox" data-layer="${k}" ${state.layers[k] ? 'checked' : ''}><span>${label}</span>`;
+    togsEl.appendChild(l);
+  });
+  togsEl.addEventListener('change', (e) => {
+    const k = e.target && e.target.dataset && e.target.dataset.layer;
+    if (!k) return;
+    state.layers[k] = e.target.checked;
+    render();
+  });
+
+  document.querySelectorAll('button.stylebtn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('button.stylebtn').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      state.espStyle = btn.dataset.style;
+      render();
+    });
+  });
+
+  document.querySelectorAll('button.preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('button.preset').forEach(b => b.classList.remove('on'));
+      btn.classList.add('on');
+      state.preset = btn.dataset.preset;
+      const minimal = state.preset === 'minimal';
+      const presetLayers = {
+        mixed:  { hud:true, minimap:true, box:true, hp:true, ring:true, name:true, skills:true, dist:true },
+        ready:  { hud:true, minimap:true, box:true, hp:true, ring:true, name:true, skills:true, dist:true },
+        minimal:{ hud:true, minimap:true, box:false, hp:false, ring:false, name:false, skills:false, dist:false },
+      }[state.preset];
+      state.layers = Object.assign({}, presetLayers);
+      togsEl.querySelectorAll('input').forEach(inp => { inp.checked = !!state.layers[inp.dataset.layer]; });
+      render();
+    });
+  });
+
+  const imgCache = {};
+  function loadImg(src) {
+    if (!imgCache[src]) {
+      const im = new Image();
+      im.src = src;
+      imgCache[src] = im;
+    }
+    return imgCache[src];
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.arcTo(x + w, y, x + w, y + h, rr);
+    c.arcTo(x + w, y + h, x, y + h, rr);
+    c.arcTo(x, y + h, x, y, rr);
+    c.arcTo(x, y, x + w, y, rr);
+    c.closePath();
+  }
+
+  function drawArrowGlyph(g, glyph, x, y, size, color) {
+    g.save();
+    g.font = `${Math.round(size)}px "Segoe UI Emoji","Segoe UI",system-ui,sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = color || '#fff';
+    g.fillText(glyph, x, y + 1);
+    g.restore();
+  }
+
+  // ---------- synthetic game backdrop ----------
+  function drawBackdrop(c) {
+    const g = c.createLinearGradient(0, 0, W, H);
+    g.addColorStop(0, '#143324');
+    g.addColorStop(.45, '#183c2a');
+    g.addColorStop(1, '#0e2a20');
+    c.fillStyle = g;
+    c.fillRect(0, 0, W, H);
+
+    // terrain patches
+    c.save();
+    c.globalAlpha = .55;
+    const patches = [
+      [120, 80, 260, 160, '#1f4b34'], [980, 80, 260, 200, '#1c4430'],
+      [640, 250, 330, 190, '#204f38'], [130, 470, 300, 200, '#173b2b'],
+      [1030, 470, 270, 220, '#1a412e'], [430, 600, 280, 140, '#173928'],
+    ];
+    patches.forEach(([x, y, w, h, col]) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.ellipse(x, y, w / 2, h / 2, .15, 0, Math.PI * 2);
+      c.fill();
+    });
+    c.restore();
+
+    // river diagonal
+    c.save();
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(50,128,168,.55)';
+    c.lineWidth = 120;
+    c.beginPath();
+    c.moveTo(80, 690);
+    c.bezierCurveTo(360, 540, 760, 230, 980, 40);
+    c.stroke();
+    c.strokeStyle = 'rgba(92,190,225,.28)';
+    c.lineWidth = 58;
+    c.beginPath();
+    c.moveTo(80, 690);
+    c.bezierCurveTo(360, 540, 760, 230, 980, 40);
+    c.stroke();
+    c.restore();
+
+    // lanes
+    c.save();
+    c.lineCap = 'round';
+    c.strokeStyle = 'rgba(176,198,160,.20)';
+    c.lineWidth = 52;
+    c.beginPath(); c.moveTo(30, 690); c.quadraticCurveTo(560, 520, 1250, 60); c.stroke();
+    c.strokeStyle = 'rgba(190,214,172,.15)';
+    c.lineWidth = 46;
+    c.beginPath(); c.moveTo(20, 70); c.quadraticCurveTo(640, 370, 1260, 650); c.stroke();
+    c.strokeStyle = 'rgba(160,186,146,.12)';
+    c.lineWidth = 38;
+    c.beginPath(); c.moveTo(640, 10); c.lineTo(640, 710); c.stroke();
+    c.restore();
+
+    // brush (grass) clumps
+    function brush(x, y, rx, ry, rot) {
+      c.save();
+      c.translate(x, y); c.rotate(rot || 0);
+      c.fillStyle = 'rgba(24,86,48,.75)';
+      c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(70,150,86,.35)'; c.lineWidth = 2;
+      for (let i = -4; i <= 4; i++) {
+        c.beginPath(); c.moveTo(i * rx / 5, ry * .2); c.quadraticCurveTo(i * rx / 6 + 5, -ry * .35, i * rx / 5 - 3, -ry * .9); c.stroke();
+      }
+      c.restore();
+    }
+    brush(250, 300, 72, 26, -.4);
+    brush(760, 132, 64, 22, .3);
+    brush(1110, 260, 56, 20, -.25);
+    brush(760, 600, 74, 24, .2);
+    brush(160, 560, 52, 20, .15);
+    brush(470, 170, 56, 18, -.15);
+
+    // towers
+    function tower(x, y, color) {
+      c.save();
+      c.translate(x, y);
+      c.fillStyle = 'rgba(0,0,0,.28)';
+      c.beginPath(); c.ellipse(0, 10, 28, 10, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#1a2329';
+      c.beginPath(); c.moveTo(-14, 10); c.lineTo(-9, -34); c.lineTo(9, -34); c.lineTo(14, 10); c.closePath(); c.fill();
+      c.fillStyle = color;
+      c.beginPath(); c.arc(0, -38, 12, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2; c.stroke();
+      c.restore();
+    }
+    tower(148, 208, '#4fb6ff');
+    tower(1110, 612, '#ff6b5a');
+    tower(1136, 170, '#ff6b5a');
+
+    // player hero silhouette (ally, no enemy ESP)
+    c.save();
+    c.translate(310, 548);
+    c.fillStyle = 'rgba(0,0,0,.35)';
+    c.beginPath(); c.ellipse(0, 12, 26, 9, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(80,220,140,.85)'; c.lineWidth = 2;
+    c.beginPath(); c.ellipse(0, 12, 30, 11, 0, 0, Math.PI * 2); c.stroke();
+    c.fillStyle = '#22303c';
+    c.beginPath(); c.ellipse(0, -14, 15, 30, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#3d556b';
+    c.beginPath(); c.arc(0, -44, 13, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.75)';
+    c.font = '600 11px "Segoe UI", system-ui, sans-serif'; c.textAlign = 'center';
+    c.fillText('Bạn', 0, 42);
+    c.restore();
+
+    // mock bottom-right skill pad (game UI, not ESP)
+    c.save();
+    c.globalAlpha = .38;
+    const pad = [[1138, 628, 42, '#28455e'], [1194, 572, 34, '#2b3b52'], [1194, 646, 34, '#2b3b52'], [1132, 700, 30, '#2b3b52']];
+    pad.forEach(([x, y, r, col]) => {
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+      c.fillStyle = col; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 2; c.stroke();
+    });
+    c.restore();
+
+    // dark vignette for readability
+    const v = c.createRadialGradient(W / 2, H / 2, 260, W / 2, H / 2, 760);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(1, 'rgba(0,0,0,.38)');
+    c.fillStyle = v;
+    c.fillRect(0, 0, W, H);
+  }
+
+  // ---------- minimap ----------
+  function drawMinimap(c, enemies, t) {
+    const mx = 26, my = 26, size = 196;
+    c.save();
+    // frame
+    roundRect(c, mx - 6, my - 6, size + 12, size + 12, 14);
+    c.fillStyle = 'rgba(8,13,18,.88)'; c.fill();
+    c.strokeStyle = 'rgba(240,166,74,.55)'; c.lineWidth = 1.5; c.stroke();
+
+    roundRect(c, mx, my, size, size, 9);
+    c.save();
+    c.clip();
+    const g = c.createLinearGradient(mx, my, mx + size, my + size);
+    g.addColorStop(0, '#204b34'); g.addColorStop(.5, '#1b3f2c'); g.addColorStop(1, '#183726');
+    c.fillStyle = g; c.fillRect(mx, my, size, size);
+    // river
+    c.strokeStyle = 'rgba(66,150,190,.55)'; c.lineWidth = 26; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(mx - 10, my + size - 10); c.quadraticCurveTo(mx + size * .45, my + size * .55, mx + size + 10, my + 6); c.stroke();
+    // lanes
+    c.strokeStyle = 'rgba(200,214,178,.20)'; c.lineWidth = 16;
+    c.beginPath(); c.moveTo(mx, my + size); c.quadraticCurveTo(mx + size * .5, my + size * .5, mx + size, my); c.stroke();
+    c.beginPath(); c.moveTo(mx, my); c.quadraticCurveTo(mx + size * .5, my + size * .5, mx + size, my + size); c.stroke();
+    c.beginPath(); c.moveTo(mx + size / 2, my); c.lineTo(mx + size / 2, my + size); c.stroke();
+    // base icons (ally/enemy core)
+    c.fillStyle = 'rgba(79,182,255,.75)'; c.beginPath(); c.arc(mx + size * .12, my + size * .88, 9, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,107,90,.75)'; c.beginPath(); c.arc(mx + size * .88, my + size * .12, 9, 0, Math.PI * 2); c.fill();
+
+    // enemy circular icons with red ring (baked circular mask once)
+    const mmPos = [
+      [0.32, 0.40, 'raz'],
+      [0.46, 0.50, 'tulen'],
+      [0.66, 0.44, 'violet'],
+      [0.78, 0.32, 'zuka'],
+      [0.42, 0.68, 'charlotte'],
+    ];
+    mmPos.forEach(([nx, ny, key]) => {
+      const hero = HEROES[key];
+      const x = mx + nx * size, y = my + ny * size;
+      const r = 14;
+      // shadow
+      c.beginPath(); c.arc(x, y + 2, r + 2.5, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(0,0,0,.45)'; c.fill();
+      // circular crop
+      c.save();
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.clip();
+      const im = loadImg(hero.img);
+      if (im.complete && im.naturalWidth) {
+        // cover
+        const s = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight);
+        const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+        c.drawImage(im, x - dw / 2, y - dh / 2, dw, dh);
+      } else {
+        c.fillStyle = hero.color; c.fillRect(x - r, y - r, 2 * r, 2 * r);
+      }
+      c.restore();
+      // red ring
+      c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(255,74,74,.98)'; c.lineWidth = 2.6; c.stroke();
+      c.beginPath(); c.arc(x, y, r + 1.8, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1; c.stroke();
+    });
+
+    // player marker (green)
+    const px = mx + .22 * size, py = my + .72 * size;
+    c.beginPath(); c.arc(px, py, 11, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(40,190,110,.95)'; c.fill();
+    c.strokeStyle = 'rgba(210,255,225,.95)'; c.lineWidth = 2; c.stroke();
+    c.fillStyle = '#fff'; c.font = '700 10px "Segoe UI", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('B', px, py + 1);
+    c.restore();
+
+    // minimap label
+    c.fillStyle = 'rgba(9,14,20,.78)';
+    roundRect(c, mx, my + size - 24, size, 20, 0); c.fill();
+    c.fillStyle = 'rgba(255,214,160,.92)'; c.font = '600 10.5px "Segoe UI", system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('MINIMAP — icon tròn viền đỏ (mask bake 1 lần)', mx + size / 2, my + size - 14);
+    c.restore();
+  }
+
+  // ---------- circular icon helpers ----------
+  function drawCircularPortrait(c, cx, cy, r, hero, opts) {
+    opts = opts || {};
+    c.save();
+    // drop shadow / dark base
+    if (!opts.glow) {
+      c.beginPath(); c.arc(cx, cy + 1.5, r + 2, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(0,0,0,.45)'; c.fill();
+    }
+
+    c.save();
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip();
+    const im = loadImg(hero.img);
+    if (im.complete && im.naturalWidth) {
+      const s = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight);
+      const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+      c.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
+    } else {
+      c.fillStyle = hero.color; c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    }
+    if (opts.dim) {
+      c.fillStyle = 'rgba(8,12,18,.62)';
+      c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    }
+    // inner vignette for depth
+    const vg = c.createRadialGradient(cx, cy, r * .55, cx, cy, r * 1.15);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.38)');
+    c.fillStyle = vg; c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    c.restore();
+
+    if (!opts.noRing) {
+      // red ring (double ring for crispness)
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(0,0,0,.58)'; c.lineWidth = 4.8; c.stroke();
+      if (opts.glow) {
+        c.save();
+        c.shadowColor = 'rgba(255,70,70,.85)'; c.shadowBlur = 9;
+        c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(255,86,86,.30)'; c.lineWidth = 3.4; c.stroke();
+        c.restore();
+      }
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+      c.strokeStyle = opts.dim ? 'rgba(255,96,96,.72)' : 'rgba(255,74,74,.98)';
+      c.lineWidth = 2.6; c.stroke();
+      // thin glass highlight arc
+      c.beginPath(); c.arc(cx, cy, r - 1.2, -Math.PI * .82, -Math.PI * .30);
+      c.strokeStyle = 'rgba(255,255,255,.38)'; c.lineWidth = 1.1; c.lineCap = 'round'; c.stroke();
+    }
+
+    if (opts.cd && opts.cd > 0) {
+      c.font = `800 ${opts.cdSize || Math.round(r * .95)}px "Segoe UI", system-ui, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 3; c.strokeStyle = 'rgba(0,0,0,.92)';
+      c.strokeText(String(opts.cd), cx, cy + 1);
+      c.fillStyle = opts.dim ? '#eef3f9' : '#ffffff';
+      c.fillText(String(opts.cd), cx, cy + 1);
+    }
+    c.restore();
+  }
+
+  function drawSkillIcon(c, cx, cy, r, slot, cd, opts) {
+    opts = opts || {};
+    const dim = cd > 0;
+    c.save();
+    // soft outer glow when ready (under-foot icons)
+    if (opts.glow && !dim) {
+      c.save();
+      c.shadowColor = 'rgba(255,110,96,.55)'; c.shadowBlur = 9;
+      c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(255,120,105,.16)'; c.lineWidth = 2; c.stroke();
+      c.restore();
+    }
+    // drop shadow
+    c.beginPath(); c.arc(cx, cy + 1.5, r + 2.2, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(0,0,0,.48)'; c.fill();
+
+    // circular clipped icon — dùng đúng icon game (opts.icon), fallback gradient nếu thiếu ảnh
+    c.save();
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.clip();
+    const im = opts.icon ? loadImg(opts.icon) : null;
+    if (im && im.complete && im.naturalWidth) {
+      const s = Math.max((2 * r) / im.naturalWidth, (2 * r) / im.naturalHeight);
+      const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+      c.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
+    } else {
+      const fallback = { 0: ['#3f5a78', '#1d2b3a'], 1: ['#3fc4ff', '#1b5fd0'], 2: ['#8e7bff', '#3d2bb8'], 3: ['#ffb347', '#d6431f'] };
+      const cols = fallback[slot] || fallback[1];
+      const g = c.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+      g.addColorStop(0, cols[0]); g.addColorStop(1, cols[1]);
+      c.fillStyle = g; c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+      c.fillStyle = 'rgba(255,255,255,.92)';
+      c.font = `800 ${Math.round(r * 1.05)}px "Segoe UI", system-ui, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('S' + slot, cx, cy + 1);
+    }
+    if (dim) {
+      c.fillStyle = 'rgba(6,10,16,.66)';
+      c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    }
+    // glass sheen top-left
+    if (opts.glow) {
+      const sh = c.createLinearGradient(cx - r, cy - r, cx + r * .3, cy + r * .3);
+      sh.addColorStop(0, 'rgba(255,255,255,.22)'); sh.addColorStop(.6, 'rgba(255,255,255,0)');
+      c.fillStyle = sh; c.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    }
+    c.restore();
+
+    // red ring
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(0,0,0,.58)'; c.lineWidth = 4.4; c.stroke();
+    c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2);
+    c.strokeStyle = dim ? 'rgba(255,96,96,.72)' : 'rgba(255,74,74,.98)';
+    c.lineWidth = 2.4; c.stroke();
+    // thin glass highlight arc
+    c.beginPath(); c.arc(cx, cy, r - 1.1, -Math.PI * .82, -Math.PI * .30);
+    c.strokeStyle = 'rgba(255,255,255,.40)'; c.lineWidth = 1; c.lineCap = 'round'; c.stroke();
+
+    if (cd > 0) {
+      c.font = `800 ${opts.cdSize || Math.round(r * .98)}px "Segoe UI", system-ui, sans-serif`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 3.4; c.strokeStyle = 'rgba(0,0,0,.95)';
+      c.strokeText(String(cd), cx, cy + 1);
+      c.fillStyle = '#ffffff';
+      c.fillText(String(cd), cx, cy + 1);
+    }
+    c.restore();
+  }
+
+  // ---------- HUD trên: như cũ nhưng bỏ hồi chiêu ở trên; icon Bổ Trợ + Chiêu cuối dùng đúng icon game ----------
+  function drawHudColumn(c, enemy, hero, x) {
+    const topY = 10;
+    // 1) Kim cương xanh
+    c.save();
+    c.translate(x, topY + 10);
+    c.rotate(Math.PI / 4);
+    const dg = c.createLinearGradient(-7, -7, 7, 7);
+    dg.addColorStop(0, '#c9fff1'); dg.addColorStop(.45, '#00e6a0'); dg.addColorStop(1, '#00a86b');
+    c.fillStyle = dg;
+    c.fillRect(-7.5, -7.5, 15, 15);
+    c.strokeStyle = 'rgba(0,35,22,.85)'; c.lineWidth = 2; c.strokeRect(-7.5, -7.5, 15, 15);
+    c.strokeStyle = 'rgba(230,255,246,.95)'; c.lineWidth = 1.2; c.strokeRect(-5.8, -5.8, 11.6, 11.6);
+    const gl = c.createLinearGradient(-6, -6, 2, 2);
+    gl.addColorStop(0, 'rgba(255,255,255,.75)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = gl; c.fillRect(-6, -6, 7, 7);
+    c.restore();
+
+    // 2) Icon tướng tròn viền đỏ
+    drawCircularPortrait(c, x, topY + 42, 19, hero, {});
+
+    // 3) Thanh mảnh xanh (HP)
+    const ratio = Math.max(0, Math.min(1, hero.hp / hero.hpMax));
+    c.save();
+    roundRect(c, x - 20, topY + 66, 40, 4, 1.6);
+    c.fillStyle = 'rgba(4,10,16,.86)'; c.fill();
+    roundRect(c, x - 20, topY + 66, Math.max(2, 40 * ratio), 4, 1.6);
+    const bg = c.createLinearGradient(x - 20, 0, x + 20, 0);
+    bg.addColorStop(0, '#2b8fff'); bg.addColorStop(1, '#6fd4ff');
+    c.fillStyle = bg; c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = .8;
+    roundRect(c, x - 20, topY + 66, 40, 4, 1.6); c.stroke();
+    c.restore();
+
+    // 4) Icon Bổ Trợ tròn — đúng phép của tướng địch, không hiện hồi chiêu ở trên
+    const spell = SPELLS[hero.summon];
+    const sumR = 13;
+    drawSkillIcon(c, x, topY + 78 + sumR, sumR, 0, 0, { icon: spell && spell.img });
+  }
+
+  // ---------- ESP on enemy (V2 nâng cấp) ----------
+  function drawEspOnEnemy(c, enemy, hero, t) {
+    const sx = hero.x, sy = hero.y;
+    const bw = 76, bh = 134;
+    const x0 = sx - bw / 2, y0 = sy - bh, x1 = sx + bw / 2, y1 = sy;
+    const ratio = Math.max(0, Math.min(1, hero.hp / hero.hpMax));
+    const low = ratio < .35;
+    const pulse = 0.5 + 0.5 * Math.sin((t || 0) * 5.2);
+
+    // 1) Vòng mượt dưới chân: glow nền + viền kép + highlight
+    if (state.layers.ring) {
+      c.save();
+      // halo nền
+      c.save();
+      c.translate(sx, sy);
+      c.scale(1, .34);
+      const halo = c.createRadialGradient(0, 0, 4, 0, 0, 50);
+      halo.addColorStop(0, `rgba(90,210,255,${0.20 + 0.05 * pulse})`);
+      halo.addColorStop(.55, 'rgba(60,170,255,.09)');
+      halo.addColorStop(1, 'rgba(60,170,255,0)');
+      c.fillStyle = halo;
+      c.beginPath(); c.arc(0, 0, 50, 0, Math.PI * 2); c.fill();
+      c.restore();
+      c.lineCap = 'round';
+      // bóng mềm
+      c.beginPath(); c.ellipse(sx, sy, 31, 10.5, 0, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(0,0,0,.58)'; c.lineWidth = 6; c.stroke();
+      // quầng xanh
+      c.beginPath(); c.ellipse(sx, sy, 31, 10.5, 0, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(74,190,255,.26)'; c.lineWidth = 4.6; c.stroke();
+      // nét chính gradient
+      c.beginPath(); c.ellipse(sx, sy, 31, 10.5, 0, 0, Math.PI * 2);
+      const rg = c.createLinearGradient(sx - 31, sy, sx + 31, sy);
+      rg.addColorStop(0, 'rgba(66,186,255,.95)');
+      rg.addColorStop(.5, 'rgba(234,252,255,1)');
+      rg.addColorStop(1, 'rgba(66,186,255,.95)');
+      c.strokeStyle = rg; c.lineWidth = 2.2; c.stroke();
+      // viền trong mờ
+      c.beginPath(); c.ellipse(sx, sy - 1.5, 22, 6.8, 0, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(180,240,255,.22)'; c.lineWidth = 1; c.stroke();
+      c.restore();
+    }
+
+    // 2) Hộp 4 góc L + nền kính + icon tướng tròn giữa khung
+    const portraitCy = y0 + bh * 0.53;
+    if (state.layers.box) {
+      c.save();
+      // nền kính gradient
+      const fill = c.createLinearGradient(0, y0, 0, y1);
+      fill.addColorStop(0, 'rgba(12,18,28,.52)');
+      fill.addColorStop(.6, 'rgba(8,12,18,.20)');
+      fill.addColorStop(1, 'rgba(6,10,16,.04)');
+      roundRect(c, x0, y0, bw, bh, 7);
+      c.fillStyle = fill; c.fill();
+      // viền mảnh
+      roundRect(c, x0, y0, bw, bh, 7);
+      c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1; c.stroke();
+      // highlight cạnh trên
+      const topLine = c.createLinearGradient(x0, 0, x1, 0);
+      topLine.addColorStop(0, 'rgba(255,255,255,0)');
+      topLine.addColorStop(.5, 'rgba(255,255,255,.22)');
+      topLine.addColorStop(1, 'rgba(255,255,255,0)');
+      c.beginPath(); c.moveTo(x0 + 7, y0 + 1); c.lineTo(x1 - 7, y0 + 1);
+      c.strokeStyle = topLine; c.lineWidth = 1; c.stroke();
+      c.restore();
+
+      // 4 góc L phát sáng
+      c.save();
+      const L = 16, T = 3;
+      c.shadowColor = 'rgba(255,196,110,.85)'; c.shadowBlur = 9;
+      c.fillStyle = 'rgba(255,224,165,.98)';
+      c.fillRect(x0 - 2, y0 - 2, L, T);
+      c.fillRect(x0 - 2, y0 - 2, T, L);
+      c.fillRect(x1 + 2 - L, y0 - 2, L, T);
+      c.fillRect(x1 + 2 - T, y0 - 2, T, L);
+      c.fillRect(x0 - 2, y1 - 2 - T, L, T);
+      c.fillRect(x0 - 2, y1 - 2 - L, T, L);
+      c.fillRect(x1 + 2 - L, y1 - 2 - T, L, T);
+      c.fillRect(x1 + 2 - T, y1 - 2 - L, T, L);
+      c.restore();
+
+      // halo đỏ sau icon tướng
+      const pg = c.createRadialGradient(sx, portraitCy, 14, sx, portraitCy, 40);
+      pg.addColorStop(0, 'rgba(255,84,84,.24)');
+      pg.addColorStop(.65, 'rgba(255,84,84,.08)');
+      pg.addColorStop(1, 'rgba(255,84,84,0)');
+      c.beginPath(); c.arc(sx, portraitCy, 40, 0, Math.PI * 2);
+      c.fillStyle = pg; c.fill();
+
+      // icon tướng tròn giữa khung
+      drawCircularPortrait(c, sx, portraitCy, 26, hero, { glow: true });
+      // cung vàng accent nửa dưới viền
+      c.beginPath(); c.arc(sx, portraitCy, 26, Math.PI * .18, Math.PI * .82);
+      c.strokeStyle = 'rgba(255,214,150,.92)'; c.lineWidth = 1.8; c.lineCap = 'round'; c.stroke();
+    }
+
+    // 3) Thanh máu dọc sát cạnh trái khung (tránh trùng thanh máu gốc game) + tên + THẤP MÁU
+    if (state.layers.hp) {
+      c.save();
+      const hbx = x0 + 2.5, hbw = 4.5;
+      const hby = y0 + 27, hbh = y1 - 9 - hby;
+      // rãnh dọc
+      roundRect(c, hbx, hby, hbw, hbh, 2.2);
+      c.fillStyle = 'rgba(2,6,10,.86)'; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = .8; c.stroke();
+      // phần máu đổ từ đáy lên
+      const fh = Math.max(2, hbh * ratio);
+      const col = ratio > .5 ? ['#16a34a', '#4ade80', '#c7f9d4'] : (ratio > .25 ? ['#ca8a04', '#facc15', '#fef08a'] : ['#dc2626', '#fb7185', '#ffd5d5']);
+      c.save();
+      roundRect(c, hbx, hby, hbw, hbh, 2.2); c.clip();
+      const fy = hby + hbh - fh;
+      const hg = c.createLinearGradient(0, fy, 0, hby + hbh);
+      hg.addColorStop(0, col[2]); hg.addColorStop(.35, col[1]); hg.addColorStop(1, col[0]);
+      c.fillStyle = hg; c.fillRect(hbx, fy, hbw, fh);
+      c.fillStyle = 'rgba(255,255,255,.72)';
+      if (fh > 3) c.fillRect(hbx, fy, hbw, 1.5);
+      c.restore();
+      // vạch chia 20% dọc
+      c.save();
+      c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = .8;
+      for (let k = 1; k < 5; k++) {
+        const ty = hby + hbh * k / 5;
+        c.beginPath(); c.moveTo(hbx + .5, ty); c.lineTo(hbx + hbw - .5, ty); c.stroke();
+      }
+      c.restore();
+      // số máu gọn ở đáy khung
+      c.font = '800 9px "Segoe UI", system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 2.4; c.strokeStyle = 'rgba(0,0,0,.9)';
+      const txt = `${Math.round(hero.hp)}/${hero.hpMax}`;
+      c.strokeText(txt, sx, y1 - 14);
+      c.fillStyle = '#f8fafc'; c.fillText(txt, sx, y1 - 14);
+      c.restore();
+    }
+
+    // tên tướng: pill gọn bên trong đỉnh khung (không đè thanh máu gốc của game)
+    if (state.layers.name) {
+      c.save();
+      c.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      const tw = c.measureText(hero.name).width;
+      const pw = tw + 18, ph = 18;
+      const px = sx - pw / 2, py = y0 + 5;
+      roundRect(c, px, py, pw, ph, 9);
+      c.fillStyle = 'rgba(5,9,15,.84)'; c.fill();
+      c.strokeStyle = low ? 'rgba(255,120,120,.55)' : 'rgba(255,214,150,.36)';
+      c.lineWidth = 1; c.stroke();
+      c.fillStyle = '#f5f8fd';
+      c.fillText(hero.name, sx, py + ph / 2 + .5);
+      c.restore();
+    }
+
+    // nhãn THẤP MÁU nhấp nháy nhẹ trong đỉnh khung
+    if (state.layers.hp && low) {
+      c.save();
+      roundRect(c, sx - 30, y0 + 27, 60, 14, 5);
+      c.shadowColor = 'rgba(255,60,60,.7)'; c.shadowBlur = 9 + 6 * pulse;
+      c.fillStyle = `rgba(190,28,36,${0.84 + 0.12 * pulse})`; c.fill();
+      c.shadowBlur = 0;
+      c.strokeStyle = 'rgba(255,205,205,.62)'; c.lineWidth = 1; c.stroke();
+      c.font = '800 8px "Segoe UI", system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = '#ffffff';
+      c.fillText('THẤP MÁU', sx, y0 + 34.5);
+      c.restore();
+    }
+
+    // 4) Cụm 3 icon tròn S1/S2/S3 + khoảng cách dưới chân địch
+    const iconR = 14;
+    const gap = 31;
+    const iconY = sy + 18 + iconR;
+    if (state.layers.skills) {
+      // dock kính mờ sau 3 icon
+      const dockW = 106, dockH = 38;
+      const dockX = sx - dockW / 2, dockY = iconY - dockH / 2;
+      c.save();
+      roundRect(c, dockX, dockY, dockW, dockH, 19);
+      c.fillStyle = 'rgba(5,9,15,.46)'; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1; c.stroke();
+      const dl = c.createLinearGradient(dockX, 0, dockX + dockW, 0);
+      dl.addColorStop(0, 'rgba(255,255,255,0)');
+      dl.addColorStop(.5, 'rgba(255,255,255,.18)');
+      dl.addColorStop(1, 'rgba(255,255,255,0)');
+      c.beginPath(); c.moveTo(dockX + 19, dockY + 1); c.lineTo(dockX + dockW - 19, dockY + 1);
+      c.strokeStyle = dl; c.lineWidth = 1; c.stroke();
+      c.restore();
+
+      [['s1', 1], ['s2', 2], ['s3', 3]].forEach(([key, slot], i) => {
+        const cx = sx - gap + i * gap;
+        const cd = enemy[key];
+        drawSkillIcon(c, cx, iconY, iconR, slot, cd, { icon: hero.skills && hero.skills[slot - 1], cdSize: 12, glow: true });
+        // caption pill nhỏ S1/S2/S3
+        const capY = iconY + iconR + 9;
+        const label = 'S' + slot;
+        c.save();
+        c.font = '800 7.5px "Segoe UI", system-ui, sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        const lw = c.measureText(label).width + 9;
+        roundRect(c, cx - lw / 2, capY - 6, lw, 12, 6);
+        c.fillStyle = cd > 0 ? 'rgba(120,24,28,.72)' : 'rgba(8,14,22,.75)'; c.fill();
+        c.strokeStyle = cd > 0 ? 'rgba(255,150,150,.35)' : 'rgba(255,255,255,.16)'; c.lineWidth = .8; c.stroke();
+        c.fillStyle = cd > 0 ? 'rgba(255,220,220,.96)' : 'rgba(220,240,255,.96)';
+        c.fillText(label, cx, capY + .5);
+        c.restore();
+      });
+    }
+
+    // 5) Khoảng cách (pill)
+    if (state.layers.dist) {
+      const dy = state.layers.skills ? sy + 64 : sy + 20;
+      const txt = hero.dist + 'm';
+      c.save();
+      c.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+      const tw = c.measureText(txt).width;
+      const pw = tw + 22, ph = 18;
+      roundRect(c, sx - pw / 2, dy, pw, ph, 9);
+      c.fillStyle = 'rgba(5,9,15,.82)'; c.fill();
+      c.strokeStyle = 'rgba(100,195,255,.42)'; c.lineWidth = 1; c.stroke();
+      c.beginPath(); c.arc(sx - pw / 2 + 8.5, dy + ph / 2, 2.2, 0, Math.PI * 2);
+      c.fillStyle = 'rgba(120,215,255,.95)'; c.fill();
+      c.fillStyle = 'rgba(205,235,255,.98)'; c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText(txt, sx - pw / 2 + 14, dy + ph / 2 + .5);
+      c.restore();
+    }
+  }
+
+  // ---------- V3 helpers ----------
+  function chamferPath(c, x, y, w, h, cut) {
+    c.beginPath();
+    c.moveTo(x + cut, y);
+    c.lineTo(x + w - cut, y);
+    c.lineTo(x + w, y + cut);
+    c.lineTo(x + w, y + h - cut);
+    c.lineTo(x + w - cut, y + h);
+    c.lineTo(x + cut, y + h);
+    c.lineTo(x, y + h - cut);
+    c.lineTo(x, y + cut);
+    c.closePath();
+  }
+
+  function hexPath(c, cx, cy, r, rot) {
+    rot = rot || 0;
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = rot + i * Math.PI / 3;
+      const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+      if (i === 0) c.moveTo(px, py); else c.lineTo(px, py);
+    }
+    c.closePath();
+  }
+
+  function espAccent(enemy, low) {
+    if (low) return { line: 'rgba(255,132,132,.98)', glow: 'rgba(255,70,70,.85)', fill: 'rgba(255,90,90,.20)' };
+    if (enemy.s3 === 0) return { line: 'rgba(255,224,164,.98)', glow: 'rgba(255,190,90,.82)', fill: 'rgba(255,205,120,.16)' };
+    return { line: 'rgba(152,234,255,.96)', glow: 'rgba(80,200,255,.78)', fill: 'rgba(90,200,255,.15)' };
+  }
+
+  function drawFloorRingV3(c, sx, sy, t, low, pulse) {
+    c.save();
+    // halo nền
+    c.save();
+    c.translate(sx, sy);
+    c.scale(1, .34);
+    const halo = c.createRadialGradient(0, 0, 4, 0, 0, 54);
+    halo.addColorStop(0, low ? `rgba(255,90,90,${0.20 + 0.06 * pulse})` : `rgba(90,210,255,${0.20 + 0.05 * pulse})`);
+    halo.addColorStop(.55, low ? 'rgba(255,80,80,.08)' : 'rgba(60,170,255,.09)');
+    halo.addColorStop(1, 'rgba(60,170,255,0)');
+    c.fillStyle = halo;
+    c.beginPath(); c.arc(0, 0, 54, 0, Math.PI * 2); c.fill();
+    c.restore();
+
+    c.lineCap = 'round';
+    // bóng mềm
+    c.beginPath(); c.ellipse(sx, sy, 33, 11, 0, 0, Math.PI * 2);
+    c.strokeStyle = 'rgba(0,0,0,.58)'; c.lineWidth = 5.8; c.stroke();
+    // vòng chính
+    c.beginPath(); c.ellipse(sx, sy, 33, 11, 0, 0, Math.PI * 2);
+    const rg = c.createLinearGradient(sx - 33, sy, sx + 33, sy);
+    rg.addColorStop(0, 'rgba(66,186,255,.92)');
+    rg.addColorStop(.5, 'rgba(236,252,255,1)');
+    rg.addColorStop(1, 'rgba(66,186,255,.92)');
+    c.strokeStyle = rg; c.lineWidth = 2.1; c.stroke();
+    // 2 cung quét xoay (radar lock)
+    const rot = (t || 0) * 0.8;
+    c.strokeStyle = low ? 'rgba(255,150,150,.9)' : 'rgba(255,228,170,.86)';
+    c.lineWidth = 2;
+    for (let k = 0; k < 2; k++) {
+      const a0 = rot + k * Math.PI;
+      c.beginPath(); c.ellipse(sx, sy, 37, 12.5, 0, a0, a0 + 0.7);
+      c.stroke();
+    }
+    // tick 4 hướng
+    c.strokeStyle = 'rgba(200,240,255,.42)'; c.lineWidth = 1.2;
+    const tickAng = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];
+    tickAng.forEach(a => {
+      const cx1 = Math.cos(a), sy1 = Math.sin(a);
+      c.beginPath();
+      c.moveTo(sx + cx1 * 35, sy + sy1 * 12);
+      c.lineTo(sx + cx1 * 39.5, sy + sy1 * 13.5);
+      c.stroke();
+    });
+    c.restore();
+  }
+
+  function drawDistancePill(c, sx, dy, dist) {
+    const txt = dist + 'm';
+    c.save();
+    c.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+    const tw = c.measureText(txt).width;
+    const pw = tw + 22, ph = 18;
+    roundRect(c, sx - pw / 2, dy, pw, ph, 9);
+    c.fillStyle = 'rgba(5,9,15,.82)'; c.fill();
+    c.strokeStyle = 'rgba(100,195,255,.42)'; c.lineWidth = 1; c.stroke();
+    c.beginPath(); c.arc(sx - pw / 2 + 8.5, dy + ph / 2, 2.2, 0, Math.PI * 2);
+    c.fillStyle = 'rgba(120,215,255,.95)'; c.fill();
+    c.fillStyle = 'rgba(205,235,255,.98)'; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText(txt, sx - pw / 2 + 14, dy + ph / 2 + .5);
+    c.restore();
+  }
+
+  function drawSkillFan(c, enemy, hero, sx, sy, t, accent) {
+    const rx = 46, ry = 24, baseY = sy + 8;
+    const iconR = 13;
+    const items = [['s1', 1, Math.PI - 0.58], ['s2', 2, Math.PI / 2], ['s3', 3, 0.58]];
+    // cung nền mờ phía sau fan
+    c.save();
+    c.beginPath(); c.ellipse(sx, baseY, rx, ry, 0, Math.PI * 0.16, Math.PI * 0.84);
+    c.strokeStyle = 'rgba(150,230,255,.16)'; c.lineWidth = 1.4; c.setLineDash([4, 5]); c.stroke();
+    c.restore();
+
+    items.forEach(([key, slot, theta]) => {
+      const cx = sx + Math.cos(theta) * rx;
+      const cy = baseY + Math.sin(theta) * ry;
+      const cd = enemy[key];
+      drawSkillIcon(c, cx, cy, iconR, slot, cd, { icon: hero.skills && hero.skills[slot - 1], cdSize: 11, glow: true });
+      // caption nhỏ theo vành fan
+      const capY = cy + iconR + 8;
+      c.save();
+      c.font = '800 7.5px "Segoe UI", system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.lineWidth = 2; c.strokeStyle = 'rgba(0,0,0,.8)';
+      c.strokeText('S' + slot, cx, capY);
+      c.fillStyle = cd > 0 ? 'rgba(255,220,220,.96)' : 'rgba(220,242,255,.96)';
+      c.fillText('S' + slot, cx, capY);
+      c.restore();
+    });
+  }
+
+  function drawSkillRowHolo(c, enemy, hero, sx, sy, low, pulse) {
+    const iconR = 13.5, gap = 30;
+    const iconY = sy + 18 + iconR;
+    [['s1', 1], ['s2', 2], ['s3', 3]].forEach(([key, slot], i) => {
+      const cx = sx - gap + i * gap;
+      const cd = enemy[key];
+      // khung lục giác mờ quanh icon
+      c.save();
+      hexPath(c, cx, iconY, iconR + 5.5, Math.PI / 6);
+      c.strokeStyle = low ? 'rgba(255,150,150,.30)' : 'rgba(150,230,255,.26)';
+      c.lineWidth = 1; c.stroke();
+      c.restore();
+      drawSkillIcon(c, cx, iconY, iconR, slot, cd, { icon: hero.skills && hero.skills[slot - 1], cdSize: 11.5, glow: true });
+      // caption pill nhỏ
+      const capY = iconY + iconR + 8.5;
+      const label = 'S' + slot;
+      c.save();
+      c.font = '800 7.5px "Segoe UI", system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      const lw = c.measureText(label).width + 10;
+      chamferPath(c, cx - lw / 2, capY - 6, lw, 12, 3);
+      c.fillStyle = cd > 0 ? 'rgba(120,24,28,.72)' : 'rgba(8,14,22,.78)'; c.fill();
+      c.strokeStyle = cd > 0 ? 'rgba(255,150,150,.38)' : 'rgba(150,230,255,.26)'; c.lineWidth = .8; c.stroke();
+      c.fillStyle = cd > 0 ? 'rgba(255,220,220,.96)' : 'rgba(220,240,255,.96)';
+      c.fillText(label, cx, capY + .5);
+      c.restore();
+    });
+  }
+
+  // ---------- V3 · VÒNG CHIẾN THUẬT ----------
+  function drawEspRing(c, enemy, hero, t) {
+    const sx = hero.x, sy = hero.y;
+    const bw = 80, bh = 132;
+    const x0 = sx - bw / 2, y0 = sy - bh, x1 = sx + bw / 2, y1 = sy;
+    const ratio = Math.max(0, Math.min(1, hero.hp / hero.hpMax));
+    const low = ratio < .35;
+    const pulse = 0.5 + 0.5 * Math.sin((t || 0) * 5.2);
+    const accent = espAccent(enemy, low);
+    const pcy = y0 + 62;
+
+    // 1) Vòng radar dưới chân
+    if (state.layers.ring) drawFloorRingV3(c, sx, sy, t, low, pulse);
+
+    // 2) Name tag dạng bát giác (trong đỉnh khung)
+    if (state.layers.name) {
+      c.save();
+      c.font = '700 10px "Segoe UI", system-ui, sans-serif';
+      const tw = c.measureText(hero.name).width;
+      const pw = tw + 22, ph = 18, px = sx - pw / 2, py = y0 + 4;
+      chamferPath(c, px, py, pw, ph, 5);
+      c.fillStyle = 'rgba(5,9,15,.86)'; c.fill();
+      c.strokeStyle = low ? 'rgba(255,140,140,.65)' : 'rgba(255,214,150,.42)';
+      c.lineWidth = 1; c.stroke();
+      c.fillStyle = '#f6f9fe'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(hero.name, sx, py + ph / 2 + .5);
+      c.restore();
+    }
+
+    // 3) 4 góc bracket vát cạnh, đổi màu theo trạng thái (đỏ low HP / vàng ult ready / xanh bình thường)
+    if (state.layers.box) {
+      c.save();
+      const L = 19, ch = 9;
+      c.strokeStyle = accent.line; c.lineWidth = 2.4; c.lineCap = 'round'; c.lineJoin = 'round';
+      c.shadowColor = accent.glow; c.shadowBlur = low ? 10 + 4 * pulse : 9;
+      const drawBr = (pts) => {
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+        c.stroke();
+      };
+      drawBr([[x0, y0 + L], [x0, y0 + ch], [x0 + ch, y0], [x0 + L, y0]]);
+      drawBr([[x1 - L, y0], [x1 - ch, y0], [x1, y0 + ch], [x1, y0 + L]]);
+      drawBr([[x1, y1 - L], [x1, y1 - ch], [x1 - ch, y1], [x1 - L, y1]]);
+      drawBr([[x0 + L, y1], [x0 + ch, y1], [x0, y1 - ch], [x0, y1 - L]]);
+      c.restore();
+
+      // tick giữa các cạnh
+      c.save();
+      c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(sx, y0 - 2); c.lineTo(sx, y0 + 2.5);
+      c.moveTo(x0 - 2, sy - bh / 2); c.lineTo(x0 + 2.5, sy - bh / 2);
+      c.moveTo(x1 + 2, sy - bh / 2); c.lineTo(x1 - 2.5, sy - bh / 2);
+      c.stroke();
+      c.restore();
+
+      // halo tím/xanh sau icon tướng
+      const pg = c.createRadialGradient(sx, pcy, 12, sx, pcy, 44);
+      pg.addColorStop(0, accent.fill);
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.beginPath(); c.arc(sx, pcy, 44, 0, Math.PI * 2);
+      c.fillStyle = pg; c.fill();
+
+      // icon tướng tròn (không viền đỏ — vòng HP bao quanh là điểm nhấn)
+      drawCircularPortrait(c, sx, pcy, 22, hero, { noRing: true, glow: true });
+      c.beginPath(); c.arc(sx, pcy, 22.5, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(255,255,255,.24)'; c.lineWidth = 1; c.stroke();
+    }
+
+    // 4) Vòng HP quanh icon tướng
+    if (state.layers.hp) {
+      const rr = 31;
+      c.save();
+      // track
+      c.beginPath(); c.arc(sx, pcy, rr, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(4,8,14,.84)'; c.lineWidth = 5.4; c.stroke();
+      c.beginPath(); c.arc(sx, pcy, rr, 0, Math.PI * 2);
+      c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = .8; c.stroke();
+      // 20 vạch chia quanh vòng
+      c.strokeStyle = 'rgba(255,255,255,.20)'; c.lineWidth = .8;
+      for (let k = 0; k < 20; k++) {
+        const a = -Math.PI / 2 + k * Math.PI / 10;
+        const major = k % 5 === 0;
+        const r1 = rr + 3.2, r2 = rr + (major ? 6.4 : 5);
+        c.beginPath();
+        c.moveTo(sx + Math.cos(a) * r1, pcy + Math.sin(a) * r1);
+        c.lineTo(sx + Math.cos(a) * r2, pcy + Math.sin(a) * r2);
+        c.stroke();
+      }
+      // cung HP
+      const hpCol = ratio > .5 ? '#4ade80' : (ratio > .25 ? '#facc15' : '#fb7185');
+      const endA = -Math.PI / 2 + Math.max(.025, ratio) * Math.PI * 2;
+      c.beginPath(); c.arc(sx, pcy, rr, -Math.PI / 2, endA);
+      c.strokeStyle = hpCol; c.lineWidth = 4.2; c.lineCap = 'round';
+      c.shadowColor = hpCol; c.shadowBlur = low ? 9 + 6 * pulse : 7;
+      c.stroke();
+      c.shadowBlur = 0;
+      // điểm kết thúc cung
+      c.beginPath(); c.arc(sx + Math.cos(endA) * rr, pcy + Math.sin(endA) * rr, 2.2, 0, Math.PI * 2);
+      c.fillStyle = '#ffffff'; c.fill();
+      c.restore();
+
+      // số máu pill đáy khung
+      const txt = `${Math.round(hero.hp)}/${hero.hpMax}`;
+      c.save();
+      c.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
+      const tw = c.measureText(txt).width;
+      const pw = tw + 14, ph = 15, px = sx - pw / 2, py = y1 - ph - 5;
+      roundRect(c, px, py, pw, ph, 7.5);
+      c.fillStyle = 'rgba(5,9,15,.82)'; c.fill();
+      c.strokeStyle = low ? 'rgba(255,130,130,.55)' : 'rgba(150,230,255,.34)'; c.lineWidth = 1; c.stroke();
+      c.fillStyle = low ? '#ffe4e4' : '#f1f8ff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(txt, sx, py + ph / 2 + .5);
+      c.restore();
+    }
+
+    // 5) Fan S1/S2/S3 + khoảng cách dưới chân
+    if (state.layers.skills) drawSkillFan(c, enemy, hero, sx, sy, t, accent);
+    if (state.layers.dist) {
+      const dy = state.layers.skills ? sy + 61 : sy + 20;
+      drawDistancePill(c, sx, dy, hero.dist);
+    }
+  }
+
+  // ---------- V3 · THẺ HOLOGRAM ----------
+  function drawEspHolo(c, enemy, hero, t) {
+    const sx = hero.x, sy = hero.y;
+    const bw = 88, bh = 136;
+    const x0 = sx - bw / 2, y0 = sy - bh, x1 = sx + bw / 2, y1 = sy;
+    const ratio = Math.max(0, Math.min(1, hero.hp / hero.hpMax));
+    const low = ratio < .35;
+    const pulse = 0.5 + 0.5 * Math.sin((t || 0) * 5.2);
+    const accent = espAccent(enemy, low);
+    const pcy = y0 + 66;
+
+    // 1) Vòng dưới chân
+    if (state.layers.ring) drawFloorRingV3(c, sx, sy, t, low, pulse);
+
+    // 2) Thẻ hologram vát 4 góc + scanline
+    if (state.layers.box) {
+      const cut = 10;
+      c.save();
+      chamferPath(c, x0, y0, bw, bh, cut);
+      const fill = c.createLinearGradient(0, y0, 0, y1);
+      fill.addColorStop(0, 'rgba(10,20,30,.64)');
+      fill.addColorStop(.45, 'rgba(8,14,22,.28)');
+      fill.addColorStop(1, 'rgba(6,10,16,.46)');
+      c.fillStyle = fill; c.fill();
+
+      // grid ngang mờ + scanline chạy
+      c.save();
+      chamferPath(c, x0, y0, bw, bh, cut); c.clip();
+      c.strokeStyle = 'rgba(120,220,255,.055)'; c.lineWidth = 1;
+      for (let gy = y0 + 18; gy < y1; gy += 12) {
+        c.beginPath(); c.moveTo(x0, gy); c.lineTo(x1, gy); c.stroke();
+      }
+      const scanY = y0 + 26 + ((t || 0) * 34 % (bh - 48));
+      const sg = c.createLinearGradient(0, scanY - 10, 0, scanY + 10);
+      sg.addColorStop(0, 'rgba(120,230,255,0)');
+      sg.addColorStop(.5, low ? 'rgba(255,140,140,.22)' : 'rgba(120,230,255,.20)');
+      sg.addColorStop(1, 'rgba(120,230,255,0)');
+      c.fillStyle = sg; c.fillRect(x0, scanY - 10, bw, 20);
+      const sl = c.createLinearGradient(x0, 0, x1, 0);
+      sl.addColorStop(0, 'rgba(120,230,255,0)');
+      sl.addColorStop(.5, low ? 'rgba(255,170,170,.55)' : 'rgba(175,240,255,.55)');
+      sl.addColorStop(1, 'rgba(120,230,255,0)');
+      c.strokeStyle = sl; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(x0, scanY); c.lineTo(x1, scanY); c.stroke();
+      c.restore();
+
+      // viền phát sáng + viền trong
+      c.save();
+      chamferPath(c, x0, y0, bw, bh, cut);
+      c.strokeStyle = accent.line; c.lineWidth = 2;
+      c.shadowColor = accent.glow; c.shadowBlur = low ? 11 + 4 * pulse : 10;
+      c.stroke();
+      c.shadowBlur = 0;
+      chamferPath(c, x0 + 3, y0 + 3, bw - 6, bh - 6, cut - 2);
+      c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 1; c.stroke();
+      c.restore();
+
+      // accent 2 góc chéo
+      c.save();
+      c.strokeStyle = accent.line; c.lineWidth = 2; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(x0, y0 + cut + 9); c.lineTo(x0, y0 + cut + 3); c.lineTo(x0 + cut - 1, y0); c.lineTo(x0 + cut + 8, y0);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(x1, y1 - cut - 9); c.lineTo(x1, y1 - cut - 3); c.lineTo(x1 - cut + 1, y1); c.lineTo(x1 - cut - 8, y1);
+      c.stroke();
+      c.restore();
+
+      // divider header
+      c.beginPath(); c.moveTo(x0 + 10, y0 + 25); c.lineTo(x1 - 10, y0 + 25);
+      c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = 1; c.stroke();
+
+      // badge Bổ Trợ nhỏ góc phải header (đúng icon phép)
+      const spell = SPELLS[hero.summon];
+      if (spell) {
+        const bx = x1 - 16, by = y0 + 15, br = 8;
+        c.save();
+        c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2);
+        c.fillStyle = 'rgba(5,10,16,.85)'; c.fill();
+        c.save();
+        c.beginPath(); c.arc(bx, by, br - 1, 0, Math.PI * 2); c.clip();
+        const sim = loadImg(spell.img);
+        if (sim.complete && sim.naturalWidth) {
+          const s = Math.max((2 * (br - 1)) / sim.naturalWidth, (2 * (br - 1)) / sim.naturalHeight);
+          c.drawImage(sim, bx - (sim.naturalWidth * s) / 2, by - (sim.naturalHeight * s) / 2, sim.naturalWidth * s, sim.naturalHeight * s);
+        }
+        c.restore();
+        c.beginPath(); c.arc(bx, by, br, 0, Math.PI * 2);
+        c.strokeStyle = 'rgba(255,214,150,.55)'; c.lineWidth = 1; c.stroke();
+        c.restore();
+      }
+
+      // khung lục giác mờ quanh portrait + halo
+      c.save();
+      hexPath(c, sx, pcy, 39, Math.PI / 6);
+      c.strokeStyle = 'rgba(150,230,255,.18)'; c.lineWidth = 1.2; c.stroke();
+      hexPath(c, sx, pcy, 43, Math.PI / 6);
+      c.strokeStyle = 'rgba(150,230,255,.07)'; c.lineWidth = 1; c.stroke();
+      c.restore();
+
+      const pg = c.createRadialGradient(sx, pcy, 14, sx, pcy, 38);
+      pg.addColorStop(0, low ? 'rgba(255,90,90,.26)' : 'rgba(100,210,255,.20)');
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.beginPath(); c.arc(sx, pcy, 38, 0, Math.PI * 2);
+      c.fillStyle = pg; c.fill();
+
+      drawCircularPortrait(c, sx, pcy, 23, hero, { noRing: true, glow: true });
+      c.beginPath(); c.arc(sx, pcy, 23.6, 0, Math.PI * 2);
+      c.strokeStyle = low ? 'rgba(255,120,120,.88)' : 'rgba(255,214,150,.68)';
+      c.lineWidth = 1.5; c.stroke();
+      c.restore();
+    }
+
+    // 3) Tên tướng header (trái trên)
+    if (state.layers.name) {
+      c.save();
+      c.font = '700 9px "Segoe UI", system-ui, sans-serif';
+      c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillStyle = low ? '#ffdada' : '#eef7ff';
+      c.fillText(hero.name, x0 + 12, y0 + 16);
+      c.restore();
+    }
+
+    // 4) HP dạng thanh segment trong thẻ + số máu
+    if (state.layers.hp) {
+      c.save();
+      const segN = 10, segGap = 1.5;
+      const barX = x0 + 11, barW = bw - 22, barY = y1 - 22, barH = 7;
+      roundRect(c, barX, barY, barW, barH, 3.5);
+      c.fillStyle = 'rgba(2,6,10,.86)'; c.fill();
+      c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = .8; c.stroke();
+      const segW = (barW - 6 - segGap * (segN - 1)) / segN;
+      const col = ratio > .5 ? ['#16a34a', '#4ade80'] : (ratio > .25 ? ['#ca8a04', '#facc15'] : ['#dc2626', '#fb7185']);
+      const filled = ratio * segN;
+      for (let i = 0; i < segN; i++) {
+        const segRatio = Math.max(0, Math.min(1, filled - i));
+        if (segRatio <= 0) continue;
+        const sx0 = barX + 3 + i * (segW + segGap);
+        const sw = Math.max(1.5, segW * segRatio);
+        c.save();
+        if (low) { c.shadowColor = 'rgba(255,60,60,.7)'; c.shadowBlur = 5 + 4 * pulse; }
+        roundRect(c, sx0, barY + 2, sw, barH - 4, 2);
+        const sg = c.createLinearGradient(0, barY + 2, 0, barY + barH - 2);
+        sg.addColorStop(0, col[1]); sg.addColorStop(1, col[0]);
+        c.fillStyle = sg; c.fill();
+        c.restore();
+      }
+      // số máu
+      const txt = `${Math.round(hero.hp)}/${hero.hpMax}`;
+      c.font = '800 8.5px "Segoe UI", system-ui, sans-serif';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = low ? '#ffdada' : 'rgba(230,245,255,.95)';
+      c.fillText(txt, sx, y1 - 33);
+      c.restore();
+    }
+
+    // 5) Row S1/S2/S3 + khoảng cách
+    if (state.layers.skills) drawSkillRowHolo(c, enemy, hero, sx, sy, low, pulse);
+    if (state.layers.dist) {
+      const dy = state.layers.skills ? sy + 62 : sy + 20;
+      drawDistancePill(c, sx, dy, hero.dist);
+    }
+  }
+
+  function drawChips() {
+    const el = document.getElementById('chips');
+    el.innerHTML = '';
+    const items = [
+      ['HUD trên: Kim cương + icon tướng + HP + Bổ Trợ', true],
+      ['Bỏ Chiêu cuối & hồi chiêu ở trên', true],
+      ['Chiêu cuối + S1/S2/S3 chỉ ở dưới chân địch', true],
+      ['Icon tướng tròn giữa khung vuông', true],
+      ['Thanh máu dọc trong khung, không đè HP gốc game', true],
+      ['ESP nâng cấp: khung kính, glow, dock kính, pill tên/khoảng cách', true],
+      ['Đã bỏ chấm tròn xanh/đỏ trang trí', true],
+      ['Không hook PostUpdateFrame', true],
+      ['Minimap mask bake 1 lần ở LateUpdate', true],
+    ];
+    items.forEach(([txt, on]) => {
+      const d = document.createElement('span');
+      d.className = 'chip' + (on ? ' on' : '');
+      d.textContent = txt;
+      el.appendChild(d);
+    });
+  }
+
+  function render(ts) {
+    const t = (typeof ts === 'number' ? ts : performance.now()) / 1000;
+    ctx.clearRect(0, 0, W, H);
+    drawBackdrop(ctx);
+    if (state.layers.minimap) drawMinimap(ctx, ENEMIES);
+
+    // background is preloaded; images may finish after first frame -> re-render on load
+    let pending = false;
+    Object.values(HEROES).forEach(h => {
+      const im = loadImg(h.img);
+      if (!im.complete) {
+        pending = true;
+        im.onload = () => { if (pending) render(); };
+      }
+    });
+
+    const useReady = state.preset === 'ready';
+    const presetEnemies = useReady ? ENEMIES.map(e => ({ ...e, s1: 0, s2: 0, s3: 0, sum: 0 })) : ENEMIES;
+
+    // HUD phía trên (sát mép trên, như cũ nhưng bỏ hồi chiêu ở trên)
+    if (state.layers.hud) {
+      const startX = W / 2 - 112;
+      presetEnemies.forEach((e, i) => {
+        drawHudColumn(ctx, e, HEROES[e.key], startX + i * 56);
+      });
+    }
+
+    // ESP on enemies (order by y so lower ones overlay)
+    const sorted = [...presetEnemies].sort((a, b) => HEROES[a.key].y - HEROES[b.key].y);
+    sorted.forEach(e => {
+      const hero = Object.assign({}, HEROES[e.key]);
+      if (state.preset === 'ready') hero.hp = hero.hpMax;
+      if (state.espStyle === 'ring') drawEspRing(ctx, e, hero, t);
+      else if (state.espStyle === 'holo') drawEspHolo(ctx, e, hero, t);
+      else drawEspOnEnemy(ctx, e, hero, t);
+    });
+
+    const presetLabel = { mixed: 'Đang hồi chiêu hỗn hợp', ready: 'Tất cả sẵn sàng', minimal: 'Chỉ HUD + Minimap' }[state.preset];
+    document.getElementById('stagePreset').textContent = presetLabel;
+  }
+
+  drawChips();
+  render();
+  (function frame(ts) {
+    render(ts);
+    requestAnimationFrame(frame);
+  })();
+  // keep images loading -> repaint when ready (ảnh tướng, icon chiêu, icon bổ trợ)
+  const allImgs = [];
+  Object.values(HEROES).forEach(h => {
+    allImgs.push(h.img);
+    (h.skills || []).forEach(p => allImgs.push(p));
+    const sp = SPELLS[h.summon];
+    if (sp) allImgs.push(sp.img);
+  });
+  allImgs.forEach(src => {
+    const im = loadImg(src);
+    if (!im.complete) im.addEventListener('load', render);
+    else if (im.decode) im.decode().then(render).catch(() => {});
+  });
+})();
+</script>
+</body>
+</html>
