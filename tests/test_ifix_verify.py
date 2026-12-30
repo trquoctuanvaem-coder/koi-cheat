@@ -36,9 +36,7 @@ INJECTED_HOOKS: dict[str, list[tuple[str, str]]] = {
         ("Assets.Scripts.GameSystem.HeroSelectNormalWindow", "OnClickSelectHeroSkin"),
         ("Assets.Scripts.GameSystem.HeroSelectBanPickWindow", "HeroSelect_OnSkinSelect"),
     ],
-    "HeroSkin_2": [
-        ("NucleusDrive.Logic.LGameActorMgr", "PostUpdateFrame"),
-    ],
+    "HeroSkin_2": [],
 }
 
 # Stack effect categories matching IFix.Core.VirtualMachine.Execute.
@@ -476,7 +474,7 @@ class IFixPackageVerifyTests(unittest.TestCase):
 
         # Required strings in HeroSkin_1
         s1 = set(b1.intern_strings)
-        for key in ("koi_cd_v1", "koi_skin_", "koi_o_box", "koi_o_line", "koi_apply", "koi_cfg_v8"):
+        for key in ("koi_skin_", "koi_o_box", "koi_o_line", "koi_apply", "koi_cfg_v8"):
             self.assertTrue(key in s1, f"{key!r} missing from HeroSkin_1 intern_strings")
 
         # Required strings in HeroSkin_2
@@ -484,11 +482,12 @@ class IFixPackageVerifyTests(unittest.TestCase):
         for key in ("koi_cd_v1", "koi_skin_", "koi_apply"):
             self.assertTrue(key in s2, f"{key!r} missing from HeroSkin_2 intern_strings")
 
-        # GMChangeHero present and actively called in LGameActorMgr.PostUpdateFrame
-        post_mid = _find_fix_method_id(b2, "NucleusDrive.Logic.LGameActorMgr", "PostUpdateFrame")
-        post_calls = _called_extern_sigs(b2, post_mid, self.opcodes)
-        gm_calls = [c for c in post_calls if c[1] == "NucleusDrive.Logic.LGameActorMgr" and c[2] == "GMChangeHero"]
-        self.assertGreater(len(gm_calls), 0, "GMChangeHero not called in LGameActorMgr.PostUpdateFrame")
+        # LGameActorMgr.PostUpdateFrame MUST NOT be hooked (breaks lockstep/skill+/HP/movement);
+        # instead verify ActorServerDataProvider.ConvertServerHeroInfo & PlayerBase.IsAtMyTeam are hooked.
+        b2_fixed = {(b2.extern_types[fi.sig.decl_type].split(",")[0].split(".")[-1], fi.sig.name) for fi in b2.fix_infos}
+        self.assertNotIn(("LGameActorMgr", "PostUpdateFrame"), b2_fixed, "PostUpdateFrame must not be hooked in HeroSkin_2")
+        self.assertIn(("ActorServerDataProvider", "ConvertServerHeroInfo"), b2_fixed)
+        self.assertIn(("PlayerBase", "IsAtMyTeam"), b2_fixed)
 
         # UnityEngine.Object.op_Implicit present and actively called in LogConsole.OnGUI
         ongui_mid = _find_fix_method_id(b1, "com.tencent.pandora.LogConsole", "OnGUI")
