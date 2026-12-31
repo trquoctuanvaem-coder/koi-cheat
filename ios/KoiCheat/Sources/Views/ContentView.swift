@@ -203,7 +203,6 @@ struct ContentView: View {
                     .overlay(
                         Color(red: 0.05, green: 0.42, blue: 0.62)
                             .opacity(isCool ? 0.26 : 0.0)
-                            .blendMode(.color)
                     )
                     .animation(.easeInOut(duration: 0.4), value: isCool)
 
