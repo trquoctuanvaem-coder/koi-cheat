@@ -35,6 +35,8 @@ class Draw:
             k = v[0]
             if k == "l":
                 g.ldloc(v[1])
+            elif k == "sf":
+                g.emit("Ldsfld", v[1])
             elif k == "i":
                 g.ldloc(v[1])
                 g.emit("Conv_R4")

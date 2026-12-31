@@ -474,8 +474,10 @@ class IFixPackageVerifyTests(unittest.TestCase):
 
         # Required strings in HeroSkin_1
         s1 = set(b1.intern_strings)
-        for key in ("koi_skin_", "koi_o_box", "koi_o_line", "koi_apply", "koi_cfg_v8"):
+        for key in ("koi_skin_", "koi_o_box", "koi_o_icon", "koi_apply", "koi_cfg_v8"):
             self.assertTrue(key in s1, f"{key!r} missing from HeroSkin_1 intern_strings")
+        for key in ("koi_o_line", "koi_o_m_hp"):
+            self.assertNotIn(key, s1, f"{key!r} must be removed from HeroSkin_1 intern_strings")
 
         # Required strings in HeroSkin_2
         s2 = set(b2.intern_strings)

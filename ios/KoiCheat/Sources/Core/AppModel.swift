@@ -5,6 +5,7 @@ import SwiftUI
 final class AppModel: ObservableObject {
     @Published var logLines: [String] = []
     @Published var busy = false
+    @Published var restoring = false
     @Published var connected = false
     @Published var reached = false
     @Published var activationStep: Int = 0   // 0=idle, 1=find data, 2=apply ui/fx, 3=finalize, 4=done
@@ -116,6 +117,7 @@ final class AppModel: ObservableObject {
             self.detail = "Thao tác bị gián đoạn. Kiểm tra chi tiết hoặc nhật ký."
             self.activationStep = self.hasAppliedTx ? 4 : 0
             self.busy = false
+            self.restoring = false
         }
         log("LỖI: \(message)")
     }
@@ -194,6 +196,7 @@ final class AppModel: ObservableObject {
                 // Luôn mở khoá UI sau restore, kể cả khi còn tx khác chưa dọn được.
                 self.lastError = nil
                 self.busy = false
+                self.restoring = false
             }
             if let tx = latestApplied {
                 if matchesPkg && filesIntact {
@@ -322,10 +325,12 @@ final class AppModel: ObservableObject {
         let pkg = bundledPackage
         // Gọi từ main thread (Button action): chốt busy đồng bộ để chặn double-tap.
         busy = true
+        restoring = true
         lastError = nil
         activationStep = 2
-        status = "Đang xử lý"
+        status = "Đang khôi phục"
         detail = "Đang khôi phục thiết lập gốc của trò chơi..."
+        let restoreStarted = Date()
         log("Bắt đầu khôi phục tx \(tx.id)")
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -366,7 +371,13 @@ final class AppModel: ObservableObject {
                     self.log(line)
                 }
                 self.log("Khôi phục xong — tx \(tx.id)")
-                self.reloadTransactionsInternal(restored: true, package: pkg)
+                // Giữ màn hình khôi phục xanh tối thiểu 1.8s để animation 0→100% chạy trọn vẹn.
+                let elapsed = Date().timeIntervalSince(restoreStarted)
+                let remaining = max(0.0, 1.8 - elapsed)
+                DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
+                    self.restoring = false
+                    self.reloadTransactionsInternal(restored: true, package: pkg)
+                }
             } catch {
                 self.reloadTransactionsInternal(package: pkg)
                 self.fail("Khôi phục thất bại: \(error.localizedDescription)")
