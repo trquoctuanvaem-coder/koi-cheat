@@ -83,7 +83,7 @@ def _rounded_card(size, radius, fill, border=None, border_w=1.2, glow=None):
 
 def _png_bytes(im: Image.Image, optimize: bool = True) -> bytes:
     buf = io.BytesIO()
-    im.save(buf, format="PNG", optimize=optimize)
+    im.save(buf, format="PNG", optimize=optimize, compress_level=9)
     return buf.getvalue()
 
 
@@ -98,22 +98,22 @@ def _jpg_bytes(im: Image.Image, quality: int = 86) -> bytes:
 # --------------------------------------------------------------------------
 
 def tex_dock() -> Image.Image:
-    size = (900, 50)
+    size = (612, 34)
     im = _rounded_card(
-        size, 25,
+        size, 17,
         [(0.0, (28, 10, 14, 232)), (0.55, (18, 7, 10, 240)), (1.0, (13, 5, 8, 246))],
-        (255, 184, 98, 110), 1.3,
+        (255, 184, 98, 110), 1.1,
     )
     # inner top highlight
     hl = Image.new("RGBA", size, (0, 0, 0, 0))
     d = ImageDraw.Draw(hl)
-    d.rounded_rectangle((8, 2, size[0] - 9, 6), 4, fill=(255, 228, 168, 36))
+    d.rounded_rectangle((6, 2, size[0] - 7, 5), 3, fill=(255, 228, 168, 36))
     return Image.alpha_composite(im, hl)
 
 
 def tex_nav_track() -> Image.Image:
-    size = (486, 34)
-    return _rounded_card(size, 17, (10, 3, 6, 205), (255, 158, 86, 46), 1.0)
+    size = (314, 22)
+    return _rounded_card(size, 11, (10, 3, 6, 205), (255, 158, 86, 46), 1.0)
 
 
 def tex_pill_on(w: int = 124, h: int = 28) -> Image.Image:
@@ -188,9 +188,9 @@ def tex_totem(w: int = 236, h: int = 390) -> Image.Image:
         for x in range(w):
             px[x, y] = (12, 4, 6, a)
     base = Image.alpha_composite(base, scrim)
-    # rounded mask + border
+    # rounded mask + border composited over dark obsidian so JPEG encoding stays sharp & ~7x smaller
     mask = _round_mask((w, h), 22)
-    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out = Image.new("RGBA", (w, h), (16, 6, 9, 255))
     out.paste(base, (0, 0), mask)
     big = Image.new("RGBA", (w * 3, h * 3), (0, 0, 0, 0))
     d = ImageDraw.Draw(big)
@@ -200,46 +200,49 @@ def tex_totem(w: int = 236, h: int = 390) -> Image.Image:
 
 
 def tex_glass(w: int, h: int, radius: int = 22) -> Image.Image:
+    sw = max(16, int(round(w * 0.75)))
+    sh = max(16, int(round(h * 0.75)))
+    sr = max(4, int(round(radius * 0.75)))
     return _rounded_card(
-        (w, h), radius,
+        (sw, sh), sr,
         [(0.0, (27, 9, 13, 232)), (1.0, (14, 5, 8, 240))],
-        (255, 168, 92, 74), 1.2,
+        (255, 168, 92, 74), 1.0,
     )
 
 
 def tex_tile(on: bool) -> Image.Image:
-    size = (130, 86)
+    size = (104, 69)
     if on:
         im = _rounded_card(
-            size, 15,
+            size, 12,
             [(0.0, (66, 21, 22, 230)), (1.0, (30, 10, 14, 236))],
-            (255, 174, 92, 112), 1.1,
+            (255, 174, 92, 112), 1.0,
         )
         hl = Image.new("RGBA", size, (0, 0, 0, 0))
         d = ImageDraw.Draw(hl)
-        for x in range(16, size[0] - 16):
-            u = 1.0 - abs((x - size[0] * 0.5) / (size[0] * 0.5 - 16))
+        for x in range(13, size[0] - 13):
+            u = 1.0 - abs((x - size[0] * 0.5) / (size[0] * 0.5 - 13))
             u = max(0.0, min(1.0, u))
-            c = (int(255 + (255 - 255) * u), int(213 * (0.6 + 0.4 * u)), int(120 * (0.5 + 0.5 * u)), int(230 * u))
+            c = (255, int(213 * (0.6 + 0.4 * u)), int(120 * (0.5 + 0.5 * u)), int(230 * u))
             d.point((x, 0), fill=c)
             d.point((x, 1), fill=c)
         im = Image.alpha_composite(im, hl)
         return im
-    return _rounded_card(size, 15, (34, 12, 16, 170), (255, 162, 92, 44), 1.0)
+    return _rounded_card(size, 12, (34, 12, 16, 170), (255, 162, 92, 44), 1.0)
 
 
 def tex_row(on: bool) -> Image.Image:
-    size = (174, 40)
+    size = (130, 30)
     if on:
-        return _rounded_card(size, 13, (56, 18, 22, 205), (255, 172, 92, 92), 1.1)
-    return _rounded_card(size, 13, (34, 12, 16, 162), (255, 158, 88, 38), 1.0)
+        return _rounded_card(size, 10, (56, 18, 22, 205), (255, 172, 92, 92), 1.0)
+    return _rounded_card(size, 10, (34, 12, 16, 162), (255, 158, 88, 38), 1.0)
 
 
 def tex_row_wide(on: bool) -> Image.Image:
-    size = (412, 40)
+    size = (309, 30)
     if on:
-        return _rounded_card(size, 13, (56, 18, 22, 205), (255, 172, 92, 92), 1.1)
-    return _rounded_card(size, 13, (34, 12, 16, 162), (255, 158, 88, 38), 1.0)
+        return _rounded_card(size, 10, (56, 18, 22, 205), (255, 172, 92, 92), 1.0)
+    return _rounded_card(size, 10, (34, 12, 16, 162), (255, 158, 88, 38), 1.0)
 
 
 def tex_mini(on: bool) -> Image.Image:
@@ -263,14 +266,14 @@ def tex_master(on: bool) -> Image.Image:
     return _rounded_card(size, 15, (20, 7, 10, 226), (255, 168, 92, 74), 1.1)
 
 
-def tex_wide_btn(w: int = 412, h: int = 44) -> Image.Image:
-    im = _rounded_card((w, h), 14, [
+def tex_wide_btn(w: int = 309, h: int = 33) -> Image.Image:
+    im = _rounded_card((w, h), 11, [
         (0.0, (255, 226, 138, 255)),
         (0.52, (255, 130, 52, 255)),
         (1.0, (217, 45, 32, 255)),
-    ], (255, 246, 206, 180), 1.2)
+    ], (255, 246, 206, 180), 1.1)
     hl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    ImageDraw.Draw(hl).rounded_rectangle((12, 3, w - 13, 8), 3, fill=(255, 255, 255, 95))
+    ImageDraw.Draw(hl).rounded_rectangle((9, 2, w - 10, 6), 2, fill=(255, 255, 255, 95))
     return Image.alpha_composite(im, hl)
 
 
@@ -499,9 +502,9 @@ def ico_gear() -> Image.Image:
 
 
 def get_embedded_assets() -> dict[str, str]:
+    # Deduplicate identical textures & encode photographic totem as JPEG q=82 (~210 KB saved)
     items: dict[str, Image.Image] = {
         "tall_b64": tex_glass(444, 390, 22),
-        "wide_b64": tex_glass(198, 390, 22),
         "ico_box_b64": ico_box(),
         "ico_hp_b64": ico_hp(),
         "ico_ring_b64": ico_ring(),
@@ -546,10 +549,15 @@ def get_embedded_assets() -> dict[str, str]:
         "badge_b64": tex_badge(),
         "icobox_b64": tex_ico_box(),
         "grad_b64": tex_grad_h(),
-        "logo_b64": tex_avatar_orb(36),
-        "bg_b64": tex_glass(444, 246, 22),
     }
-    return {k: base64.b64encode(_png_bytes(v)).decode("ascii") for k, v in items.items()}
+    encoded: dict[str, str] = {}
+    for k, v in items.items():
+        raw = _jpg_bytes(v, quality=82) if k == "totem_b64" else _png_bytes(v)
+        encoded[k] = base64.b64encode(raw).decode("ascii")
+    encoded["wide_b64"] = encoded["right_b64"]
+    encoded["logo_b64"] = encoded["orb_b64"]
+    encoded["bg_b64"] = encoded["combat_b64"]
+    return encoded
 
 
 if __name__ == "__main__":
@@ -563,5 +571,6 @@ if __name__ == "__main__":
     out_dir = Path(r"C:\Users\TUF FX607\AppData\Local\Temp\opencode\bento_prev")
     out_dir.mkdir(parents=True, exist_ok=True)
     for k, v in assets.items():
-        (out_dir / (k.replace("_b64", ".png"))).write_bytes(base64.b64decode(v))
+        ext = ".jpg" if k == "totem_b64" else ".png"
+        (out_dir / (k.replace("_b64", ext))).write_bytes(base64.b64decode(v))
     print("Saved previews to", out_dir)

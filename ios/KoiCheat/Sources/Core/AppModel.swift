@@ -193,7 +193,7 @@ final class AppModel: ObservableObject {
             self.activeTxMatchesPackage = matchesPkg
             self.activeFilesIntact = filesIntact
             if restored {
-                // Luôn mở khoá UI sau restore, kể cả khi còn tx khác chưa dọn được.
+                // Luôn mở khoá UI và làm mới sạch trạng thái hash/container sau khi khôi phục.
                 self.lastError = nil
                 self.busy = false
                 self.restoring = false
@@ -213,9 +213,13 @@ final class AppModel: ObservableObject {
                     self.detail = "Dữ liệu trò chơi đã thay đổi. Chạm để đồng bộ lại."
                 }
             } else if restored {
+                self.activeTransaction = nil
+                self.activeTxMatchesPackage = false
+                self.activeFilesIntact = false
                 self.activationStep = 0
                 self.status = "Đã khôi phục"
                 self.detail = "Đã trả lại bản gốc cho trò chơi. Sẵn sàng kích hoạt lại."
+                self.log("Xác minh sau khôi phục: sạch nguyên bản")
             } else if self.lastError == nil && !self.busy {
                 self.activationStep = 0
                 self.status = "Chờ kích hoạt"
@@ -371,11 +375,11 @@ final class AppModel: ObservableObject {
                     self.log(line)
                 }
                 self.log("Khôi phục xong — tx \(tx.id)")
-                // Giữ màn hình khôi phục xanh tối thiểu 1.8s để animation 0→100% chạy trọn vẹn.
+                // Giữ màn hình khôi phục xanh tối thiểu 1.8s để animation 0→100% chạy trọn vẹn,
+                // sau đó quét xác minh lại journal & hash container ở background queue.
                 let elapsed = Date().timeIntervalSince(restoreStarted)
                 let remaining = max(0.0, 1.8 - elapsed)
-                DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
-                    self.restoring = false
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + remaining) {
                     self.reloadTransactionsInternal(restored: true, package: pkg)
                 }
             } catch {

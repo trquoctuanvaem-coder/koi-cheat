@@ -102,12 +102,16 @@ private struct StatusRowData: Identifiable {
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showLogs = false
     @State private var restoreStart = Date()
     @State private var spin = false
+    @State private var didStartActivate = false
+    @State private var didStartRestore = false
 
     private var isCool: Bool { model.restoring }
     private var isBurning: Bool { model.hasAppliedTx && !model.restoring }
+    private var isSceneActive: Bool { scenePhase == .active }
 
     var body: some View {
         GeometryReader { rootGeo in
@@ -115,11 +119,15 @@ struct ContentView: View {
                 KoiPalette.bg(cool: isCool).ignoresSafeArea()
 
                 if isCool {
-                    RestoreOverlay(start: restoreStart)
+                    RestoreOverlay(start: restoreStart, isPaused: !isSceneActive)
                         .ignoresSafeArea()
                 } else {
-                    FireEmberOverlay(isBurning: isBurning, isActivating: model.busy)
-                        .ignoresSafeArea()
+                    FireEmberOverlay(
+                        isBurning: isBurning,
+                        isActivating: model.busy,
+                        isPaused: !isSceneActive
+                    )
+                    .ignoresSafeArea()
                 }
 
                 ScrollView(showsIndicators: false) {
@@ -157,6 +165,27 @@ struct ContentView: View {
                 withAnimation(.easeOut(duration: 0.25)) {
                     spin = false
                 }
+                if didStartRestore {
+                    didStartRestore = false
+                    if model.lastError == nil {
+                        UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    }
+                }
+            }
+        }
+        .onChange(of: model.busy) { busy in
+            if !busy && didStartActivate {
+                didStartActivate = false
+                if model.hasAppliedTx && !model.restoring && model.lastError == nil {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                }
+            }
+        }
+        .onChange(of: model.lastError) { err in
+            if err != nil {
+                didStartActivate = false
+                didStartRestore = false
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
             }
         }
         .sheet(isPresented: $showLogs) {
@@ -304,7 +333,7 @@ struct ContentView: View {
     @ViewBuilder
     private var stateBadge: some View {
         if isCool {
-            TimelineView(.animation) { ctx in
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isSceneActive)) { ctx in
                 let pct = Int((restoreProgress(at: ctx.date) * 100).rounded())
                 badgeCapsule(
                     label: "Đang gỡ · \(pct)%",
@@ -392,7 +421,7 @@ struct ContentView: View {
                 Spacer()
 
                 if isCool {
-                    TimelineView(.animation) { ctx in
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isSceneActive)) { ctx in
                         Text("\(Int((restoreProgress(at: ctx.date) * 100).rounded()))%")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(KoiPalette.coolBorder)
@@ -432,7 +461,7 @@ struct ContentView: View {
     @ViewBuilder
     private var progressBar: some View {
         if isCool {
-            TimelineView(.animation) { ctx in
+            TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !isSceneActive)) { ctx in
                 progressBarShape(p: restoreProgress(at: ctx.date), cool: true)
             }
         } else {
@@ -705,7 +734,7 @@ struct ContentView: View {
             Button(action: resetAction) {
                 ZStack {
                     if isCool {
-                        RestoreRings()
+                        RestoreRings(isPaused: !isSceneActive)
                     }
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 19, weight: .semibold))
@@ -860,6 +889,7 @@ struct ContentView: View {
             openGame()
             return
         }
+        didStartActivate = true
         model.activateOneTap()
     }
 
@@ -867,6 +897,7 @@ struct ContentView: View {
         guard model.canRestore, !model.restoring else { return }
         let impact = UIImpactFeedbackGenerator(style: .light)
         impact.impactOccurred()
+        didStartRestore = true
         model.restoreOneTap()
     }
 
@@ -891,8 +922,10 @@ struct ContentView: View {
 // MARK: - Restore Rings quanh nút ↺
 
 private struct RestoreRings: View {
+    let isPaused: Bool
+
     var body: some View {
-        TimelineView(.animation) { ctx in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: isPaused)) { ctx in
             let t = ctx.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
                 let center = CGPoint(x: size.width / 2, y: size.height / 2)
@@ -919,6 +952,7 @@ private struct RestoreRings: View {
 private struct FireEmberOverlay: View {
     let isBurning: Bool
     let isActivating: Bool
+    let isPaused: Bool
 
     private struct EmberSeed {
         let xNorm: Double
@@ -967,8 +1001,12 @@ private struct FireEmberOverlay: View {
         )
     }
 
+    private var frameInterval: TimeInterval {
+        (isBurning || isActivating) ? (1.0 / 60.0) : (1.0 / 24.0)
+    }
+
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: frameInterval, paused: isPaused)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             Canvas { ctx, size in
                 let w = size.width
@@ -1113,6 +1151,7 @@ private struct FireEmberOverlay: View {
 
 private struct RestoreOverlay: View {
     let start: Date
+    let isPaused: Bool
 
     private struct Mote {
         let xNorm: Double
@@ -1137,7 +1176,7 @@ private struct RestoreOverlay: View {
     }
 
     var body: some View {
-        TimelineView(.animation) { timeline in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: isPaused)) { timeline in
             let now = timeline.date.timeIntervalSinceReferenceDate
             let elapsed = timeline.date.timeIntervalSince(start)
             Canvas { ctx, size in

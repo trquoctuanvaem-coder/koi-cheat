@@ -468,6 +468,24 @@ class IFixPackageVerifyTests(unittest.TestCase):
         self.assertEqual(len(readpixels), 0, f"Texture2D.ReadPixels found in OnGUI: {readpixels[:10]}")
         self.assertEqual(len(setpixel), 0, f"Texture2D.SetPixel found in OnGUI: {setpixel[:10]}")
 
+    def test_no_hard_vision_gate_in_ongui(self) -> None:
+        b1 = self.binaries["HeroSkin_1"]
+        ongui_mid = _find_fix_method_id(b1, "com.tencent.pandora.LogConsole", "OnGUI")
+        calls = _called_extern_sigs(b1, ongui_mid, self.opcodes)
+        visfor = [c for c in calls if c[1] == "Kyrios.Actor.ActorLinker" and c[2] == "IsVisibleFor"]
+        self.assertEqual(
+            len(visfor), 0,
+            f"ActorLinker.IsVisibleFor must not be called in LogConsole.OnGUI (breaks fog-of-war ESP/CD): {visfor}",
+        )
+
+    def test_koi_package_size_budget(self) -> None:
+        size_bytes = KOI_PATH.stat().st_size
+        self.assertLess(
+            size_bytes,
+            550 * 1024,
+            f"koicheat.koi exceeds 550 KB optimized budget: {size_bytes} B",
+        )
+
     def test_required_features_strings_and_externs_present(self) -> None:
         b1 = self.binaries["HeroSkin_1"]
         b2 = self.binaries["HeroSkin_2"]
@@ -491,11 +509,19 @@ class IFixPackageVerifyTests(unittest.TestCase):
         self.assertIn(("ActorServerDataProvider", "ConvertServerHeroInfo"), b2_fixed)
         self.assertIn(("PlayerBase", "IsAtMyTeam"), b2_fixed)
 
-        # UnityEngine.Object.op_Implicit present and actively called in LogConsole.OnGUI
+        # UnityEngine.Object.op_Implicit & real minimap projection actively called in LogConsole.OnGUI
         ongui_mid = _find_fix_method_id(b1, "com.tencent.pandora.LogConsole", "OnGUI")
         ongui_calls = _called_extern_sigs(b1, ongui_mid, self.opcodes)
         op_impl_calls = [c for c in ongui_calls if c[1] == "UnityEngine.Object" and c[2] == "op_Implicit"]
         self.assertGreater(len(op_impl_calls), 0, "UnityEngine.Object.op_Implicit not called in LogConsole.OnGUI")
+        mm_calls = [
+            c for c in ongui_calls
+            if c[1] == "Assets.Scripts.GameSystem.MiniMapSysUT"
+            and c[2] == "Set3DUIWorldPos_ByScreenPoint"
+        ]
+        self.assertGreater(len(mm_calls), 0, "MiniMapSysUT.Set3DUIWorldPos_ByScreenPoint not called in LogConsole.OnGUI")
+        evt_type_calls = [c for c in ongui_calls if c[1] == "UnityEngine.Event" and c[2] == "get_type"]
+        self.assertGreater(len(evt_type_calls), 0, "Event.get_type early-exit missing in LogConsole.OnGUI")
 
 
 if __name__ == "__main__":
