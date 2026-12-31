@@ -43,4 +43,7 @@ NSDictionary *hd_fid_grant(NSString *path);     // LocalStorage route, fid=<inod
 NSDictionary *hd_photos_grant(NSString *path);  // PhotosFileProvider route, relative traversal
 NSDictionary *hd_inode_sweep(unsigned long long maxInodes, double seconds);
 
+/// Open an installed app by its bundle id via LSApplicationWorkspace (private API).
+NSDictionary *hd_open_app(NSString *bundleID);
+
 #endif /* Hotd0gShim_h */

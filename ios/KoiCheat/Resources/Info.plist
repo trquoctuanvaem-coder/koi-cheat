@@ -11,9 +11,9 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(PRODUCT_NAME)</string>
+	<string>Koicheat</string>
 	<key>CFBundleDisplayName</key>
-	<string>KoiCheat</string>
+	<string>Koicheat</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -41,6 +41,6 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSHumanReadableCopyright</key>
-	<string>KoiCheat</string>
+	<string>Koicheat</string>
 </dict>
 </plist>

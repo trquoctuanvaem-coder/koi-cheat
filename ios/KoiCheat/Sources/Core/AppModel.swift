@@ -129,7 +129,7 @@ final class AppModel: ObservableObject {
             self?.log("hotd0g: \(line)")
         }
         try? FileManager.default.createDirectory(at: engine.txRoot, withIntermediateDirectories: true)
-        log("KoiCheat khởi động")
+        log("Koicheat khởi động")
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }

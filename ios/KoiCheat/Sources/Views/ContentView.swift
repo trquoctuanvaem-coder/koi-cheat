@@ -219,7 +219,7 @@ struct ContentView: View {
                     HStack(alignment: .center, spacing: 12) {
                         avatar
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("KoiCheat")
+                            Text("Koicheat")
                                 .font(.system(size: 27, weight: .bold))
                                 .foregroundColor(KoiPalette.textPrimary)
                                 .shadow(color: .black.opacity(0.65), radius: 4, x: 0, y: 1)
@@ -871,16 +871,13 @@ struct ContentView: View {
     }
 
     private func openGame() {
-        openFirstScheme(["lienquanmobile://", "kgvn://", "garena://"], index: 0)
+        let result = Hotd0gBridge.openApp(bundleID: SandboxService.targetBundleID)
+        if result.koiBool("ok") { return }
+        openFirstScheme(["ngame1137://", "line3rdp.com.garena.game.kgvn://", "fb628749490632038://"], index: 0)
     }
 
     private func openFirstScheme(_ list: [String], index: Int) {
-        guard index < list.count, let url = URL(string: list[index]) else {
-            if let web = URL(string: "https://lienquan.garena.vn/") {
-                UIApplication.shared.open(web)
-            }
-            return
-        }
+        guard index < list.count, let url = URL(string: list[index]) else { return }
         UIApplication.shared.open(url, options: [:]) { ok in
             if !ok {
                 DispatchQueue.main.async {

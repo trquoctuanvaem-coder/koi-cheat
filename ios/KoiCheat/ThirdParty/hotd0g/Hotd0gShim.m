@@ -1299,4 +1299,37 @@ NSDictionary *hd_photos_grant(NSString *path) {
     return result;
 }
 
+#pragma mark - opening another installed app
+
+NSDictionary *hd_open_app(NSString *bundleID) {
+    if (![bundleID isKindOfClass:NSString.class] || bundleID.length == 0)
+        return @{ @"ok": @NO, @"bundleID": bundleID ?: @"", @"error": @"empty bundle id" };
+    Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
+    if (!wsCls) {
+        void *h = dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_NOW);
+        L(@"dlopen MobileCoreServices -> %s", h ? "ok" : dlerror());
+        wsCls = NSClassFromString(@"LSApplicationWorkspace");
+    }
+    if (!wsCls)
+        return @{ @"ok": @NO, @"bundleID": bundleID, @"error": @"LSApplicationWorkspace missing" };
+    id ws = nil;
+    SEL defSel = NSSelectorFromString(@"defaultWorkspace");
+    if ([wsCls respondsToSelector:defSel]) {
+        typedef id (*DefFn)(id, SEL);
+        DefFn dfn = (DefFn)[wsCls methodForSelector:defSel];
+        if (dfn) ws = dfn(wsCls, defSel);
+    }
+    if (!ws)
+        return @{ @"ok": @NO, @"bundleID": bundleID, @"error": @"defaultWorkspace unavailable" };
+    SEL openSel = NSSelectorFromString(@"openApplicationWithBundleID:");
+    BOOL opened = NO;
+    if ([ws respondsToSelector:openSel]) {
+        typedef BOOL (*OpenFn)(id, SEL, NSString *);
+        OpenFn ofn = (OpenFn)[ws methodForSelector:openSel];
+        if (ofn) opened = ofn(ws, openSel, bundleID);
+    }
+    L(@"open_app %@ -> %@", bundleID, opened ? @"ok" : @"failed");
+    return @{ @"ok": @(opened), @"bundleID": bundleID };
+}
+
 

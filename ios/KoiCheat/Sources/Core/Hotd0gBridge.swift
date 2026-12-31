@@ -48,6 +48,10 @@ enum Hotd0gBridge {
         normalize(hd_identity())
     }
 
+    static func openApp(bundleID: String) -> [String: Any] {
+        normalize(hd_open_app(bundleID))
+    }
+
     static func read(_ path: String, offset: UInt64 = 0, maxBytes: UInt64 = 1 << 20) -> (data: Data, size: UInt64) {
         let result = normalize(hd_read(path, offset, maxBytes))
         let data = (result["data"] as? Data) ?? Data()
