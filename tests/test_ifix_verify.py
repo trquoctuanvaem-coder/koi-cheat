@@ -490,8 +490,8 @@ class IFixPackageVerifyTests(unittest.TestCase):
         size_bytes = KOI_PATH.stat().st_size
         self.assertLess(
             size_bytes,
-            550 * 1024,
-            f"koicheat.koi exceeds 550 KB optimized budget: {size_bytes} B",
+            640 * 1024,
+            f"koicheat.koi exceeds 640 KB budget: {size_bytes} B",
         )
 
     def test_required_features_strings_and_externs_present(self) -> None:
@@ -500,9 +500,13 @@ class IFixPackageVerifyTests(unittest.TestCase):
 
         # Required strings in HeroSkin_1
         s1 = set(b1.intern_strings)
-        for key in ("koi_skin_", "koi_o_box", "koi_o_icon", "koi_apply", "koi_cfg_v8"):
+        for key in (
+            "koi_skin_", "koi_o_box", "koi_o_icon", "koi_apply", "koi_cfg_v8", "koi_cfg_v9",
+            "koi_o_line", "koi_o_jtmr", "koi_o_gult", "koi_o_recall", "koi_o_equip",
+            "koi_o_tower", "koi_esp_scale", "koi_esp_theme",
+        ):
             self.assertTrue(key in s1, f"{key!r} missing from HeroSkin_1 intern_strings")
-        for key in ("koi_o_line", "koi_o_m_hp"):
+        for key in ("koi_o_m_hp",):
             self.assertNotIn(key, s1, f"{key!r} must be removed from HeroSkin_1 intern_strings")
 
         # Required strings in HeroSkin_2

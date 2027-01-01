@@ -73,7 +73,9 @@ IENUM = f"System.Collections.IEnumerable, {MSC}"
 IENUMERATOR = f"System.Collections.IEnumerator, {MSC}"
 TIME = f"UnityEngine.Time, {CORE}"
 BOOL = f"System.Boolean, {MSC}"
+UINT16 = f"System.UInt16, {MSC}"
 UINT32 = f"System.UInt32, {MSC}"
+EQUIPLINK = f"Kyrios.Actor.VEquipLinkerComponent, {P}"
 SPRITE = f"UnityEngine.Sprite, {CORE}"
 TRANSFORM = f"UnityEngine.Transform, {CORE}"
 CUI = f"Assets.Scripts.UI.CUIUtility, {P}"
@@ -148,7 +150,9 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     t_ienumerator = kh.ensure_type(b, IENUMERATOR)
     t_time = kh.ensure_type(b, TIME)
     t_bool = kh.ensure_type(b, BOOL)
+    t_uint16 = kh.ensure_type(b, UINT16)
     t_uint = kh.ensure_type(b, UINT32)
+    t_eqlink = kh.ensure_type(b, EQUIPLINK)
     t_sprite = kh.ensure_type(b, SPRITE)
     t_cui = kh.ensure_type(b, CUI)
     t_hub = kh.ensure_type(b, HUB)
@@ -269,6 +273,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     m_cam_hchg = add_em(b, t_camsys, "OnCameraHeightChanged", [])
     m_b64 = add_em(b, t_convert, "FromBase64String", [t_str])
     m_loadimg = add_em(b, t_imgconv, "LoadImage", [t_tex2d, t_byte_arr])
+    m_eq_amt = add_em(b, t_eqlink, "GetEquipAmount", [t_uint16])
 
     # --- instance fields ---
     f_v2x = len(b.fields); b.fields.append(ic.FieldDef(False, t_vec2, "x"))
@@ -282,7 +287,11 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     f_vc = len(b.fields); b.fields.append(ic.FieldDef(False, t_al, "ValueComponent"))
     f_mytr = len(b.fields); b.fields.append(ic.FieldDef(False, t_al, "myTransform"))
     f_skctrl = len(b.fields); b.fields.append(ic.FieldDef(False, t_al, "SkillControl"))
+    f_eqcomp = len(b.fields); b.fields.append(ic.FieldDef(False, t_al, "EquipLinkerComp"))
     f_skarr = len(b.fields); b.fields.append(ic.FieldDef(False, t_skcomp, "SkillSlotArray"))
+    f_sk_curslot = len(b.fields); b.fields.append(ic.FieldDef(False, t_skcomp, "curSkilSlot"))
+    f_slot_type = len(b.fields); b.fields.append(ic.FieldDef(False, t_skslot, "SlotType"))
+    f_am_towers = len(b.fields); b.fields.append(ic.FieldDef(False, t_am, "TowerActors"))
     f_rx = len(b.fields); b.fields.append(ic.FieldDef(False, t_rect, "m_XMin"))
     f_ry = len(b.fields); b.fields.append(ic.FieldDef(False, t_rect, "m_YMin"))
     f_rw = len(b.fields); b.fields.append(ic.FieldDef(False, t_rect, "m_Width"))
@@ -340,12 +349,29 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     f_cfg: dict[str, int] = {}
     for loc in ("esp", "tab", "obox", "oicon", "oname", "omon", "opos", "omenu", "omm",
                 "onovis", "ohp", "odist", "oring", "owarn", "osum", "ocd",
-                "ommm", "omnovis", "omdist", "omboss"):
+                "ommm", "omnovis", "omdist", "omboss",
+                "oline", "ojtmr", "ogult", "orecall", "oequip", "otower",
+                "oesp_sc", "oesp_th"):
         f_cfg[loc] = add_static(f"koi_s_cfg_{loc}", t_int)
     f_cam_zoom = add_static("koi_s_cam_zoom", t_single)
     f_has_host = add_static("koi_s_has_host", t_int)
     f_hx = add_static("koi_s_hx", t_single)
+    f_hy = add_static("koi_s_hy", t_single)
     f_hz = add_static("koi_s_hz", t_single)
+    f_gult_until = add_static("koi_s_gult_until", t_single)
+    f_gult_name = add_static("koi_s_gult_name", t_str)
+    f_jtmr_cnt = add_static("koi_s_jtmr_cnt", t_int)
+    prev_ult_slots = [add_static(f"koi_s_pult{i}", t_int) for i in range(6)]
+    rc_slots = [(add_static(f"koi_s_rc_c{i}", t_int), add_static(f"koi_s_rc_t{i}", t_single)) for i in range(6)]
+    eq_slots = [(add_static(f"koi_s_eq_c{i}", t_int), add_static(f"koi_s_eq_t{i}", t_single), add_static(f"koi_s_eq_m{i}", t_int)) for i in range(6)]
+    jt_slots = [(
+        add_static(f"koi_jt_cfg{i}", t_int),
+        add_static(f"koi_jt_dur{i}", t_single),
+        add_static(f"koi_jt_x{i}", t_single),
+        add_static(f"koi_jt_z{i}", t_single),
+        add_static(f"koi_jt_seen{i}", t_int),
+        add_static(f"koi_jt_end{i}", t_single),
+    ) for i in range(10)]
     f_created = add_static("koi_s_created", t_int)
     f_init = add_static("koi_s_init", t_int)
     f_cfgfr = add_static("koi_s_cfgfr", t_int)
@@ -687,6 +713,20 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     a.ldc_r4(1.6)
     a.call(m_pp_setfloat, 2)
     a.label("cfg8_done")
+    # Khoi tao mac dinh cac chuc nang moi v9 (khong ghi de tuy chon cu)
+    a.ldstr("koi_cfg_v9")
+    a.ldc_i4(0)
+    a.call(get, 2)
+    a.branch("Brtrue", "cfg9_done")
+    for k, v in (
+        ("koi_o_line", 1), ("koi_o_jtmr", 1), ("koi_o_gult", 1),
+        ("koi_o_recall", 1), ("koi_o_equip", 1), ("koi_o_tower", 1),
+        ("koi_esp_scale", 1), ("koi_esp_theme", 0), ("koi_cfg_v9", 1),
+    ):
+        a.ldstr(k)
+        a.ldc_i4(v)
+        a.call(set_, 2)
+    a.label("cfg9_done")
     a.call(save, 0)
     a.label("end")
     a.emit("Ret", 0)
@@ -712,6 +752,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         "p_bar", "p_nbar", "p_col1", "p_col2", "p_str", "p_hdr",
         "onovis", "ohp", "odist", "oring", "owarn", "osum", "ocd",
         "ommm", "omnovis", "omdist", "omboss",
+        "oline", "ojtmr", "ogult", "orecall", "oequip", "otower", "oesp_sc", "oesp_th",
+        "hsx", "hsy", "eqc", "eqm", "rc_rem", "jt_dur", "jt_idx", "esc_f",
         "cam_zoom", "zoom_str", "dist_f", "hpos", "wx", "wy",
         "ui_s", "hud_s", "mmy", "vx", "vy", "tc", "now", "skc", "ska", "sks", "sklen",
         "mmo", "mm_fx", "mm_fy", "mm_ok",
@@ -743,6 +785,10 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         ("koi_o_sum", "osum"), ("koi_o_cd", "ocd"),
         ("koi_o_m_mm", "ommm"), ("koi_o_m_novis", "omnovis"),
         ("koi_o_m_dist", "omdist"), ("koi_o_m_boss", "omboss"),
+        ("koi_o_line", "oline"), ("koi_o_jtmr", "ojtmr"),
+        ("koi_o_gult", "ogult"), ("koi_o_recall", "orecall"),
+        ("koi_o_equip", "oequip"), ("koi_o_tower", "otower"),
+        ("koi_esp_scale", "oesp_sc"), ("koi_esp_theme", "oesp_th"),
     )
 
     def getint(key: str, dflt: int) -> None:
@@ -1221,13 +1267,18 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.branch("Br", "rows_done")
     g.label("pg_r_skip")
 
-    # Combat tile grid page 1: x [262,672], y [112,294]
-    g.emit("Ldsfld", f_page); g.ldc_i4(1); g.emit("Ceq"); g.branch("Brfalse", "ct_skip")
+    # Combat tile grid page 1 & page 2: x [262,672], y [112,294]
     in_rect(262, 112, 672, 294, "ct_skip")
     emit_grid_idx("ctg")
+    g.emit("Ldsfld", f_page); g.ldc_i4(1); g.emit("Ceq"); g.branch("Brfalse", "ct_p2_clk")
     emit_col_toggles(L["tmp"], (("koi_o_box", "obox"), ("koi_o_hp", "ohp"),
                                 ("koi_o_ring", "oring"), ("koi_o_cd", "ocd"),
                                 ("koi_o_sum", "osum"), ("koi_o_warn", "owarn")), "ct")
+    g.branch("Br", "rows_done")
+    g.label("ct_p2_clk")
+    emit_col_toggles(L["tmp"], (("koi_o_tower", "otower"), ("koi_o_jtmr", "ojtmr"),
+                                ("koi_o_line", "oline"), ("koi_o_recall", "orecall"),
+                                ("koi_o_equip", "oequip"), ("koi_o_gult", "ogult")), "ctp2")
     g.branch("Br", "rows_done")
     g.label("ct_skip")
 
@@ -1253,10 +1304,11 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.branch("Br", "rows_done")
     g.label("sl_skip")
 
-    # Right "Bo sung" rows: x [714,888], rows y 110..150, 159..199, 208..248
+    # Right "Bo sung" rows: x [714,888], rows y 110..150, 159..199, 208..248, 257..297
     rect_toggle(714, 110, 888, 150, "koi_o_name", "oname", "t0r0")
     rect_toggle(714, 159, 888, 199, "koi_o_dist", "odist", "t0r1")
     rect_toggle(714, 208, 888, 248, "koi_o_novis", "onovis", "t0r2")
+    rect_toggle(714, 257, 888, 297, "koi_o_line", "oline", "t0r3")
     g.branch("Br", "rows_done")
     g.label("c_not_tab0")
 
@@ -1277,11 +1329,34 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     emit_grid_idx("ct2g")
     emit_col_toggles(L["tmp"], (("koi_o_mon", "omon"), ("koi_o_m_mm", "ommm"),
                                 ("koi_o_m_novis", "omnovis"), ("koi_o_m_dist", "omdist"),
-                                ("koi_o_m_boss", "omboss")), "ct2")
+                                ("koi_o_m_boss", "omboss"), ("koi_o_jtmr", "ojtmr")), "ct2")
     g.branch("Br", "rows_done")
     g.label("c_t2_skip")
     g.branch("Br", "rows_done")
     g.label("c_not_tab2")
+
+    # ================= Tab 3 (Mo rong) =================
+    g.ldloc(L["tab"]); g.ldc_i4(3); g.emit("Ceq"); g.branch("Brfalse", "c_not_tab3")
+    in_rect(262, 110, 674, 150, "t3_r0_skip")
+    g.ldloc(L["oesp_sc"]); g.ldc_i4(1); g.emit("Add"); g.ldc_i4(3); g.emit("Rem"); g.stloc(L["oesp_sc"])
+    g.ldloc(L["oesp_sc"]); g.emit("Stsfld", f_cfg["oesp_sc"])
+    g.ldstr("koi_esp_scale"); g.ldloc(L["oesp_sc"]); g.call(set_, 2); g.call(save, 0)
+    g.branch("Br", "rows_done")
+    g.label("t3_r0_skip")
+    in_rect(262, 159, 674, 199, "t3_r1_skip")
+    g.ldloc(L["oesp_th"]); g.ldc_i4(1); g.emit("Add"); g.ldc_i4(3); g.emit("Rem"); g.stloc(L["oesp_th"])
+    g.ldloc(L["oesp_th"]); g.emit("Stsfld", f_cfg["oesp_th"])
+    g.ldstr("koi_esp_theme"); g.ldloc(L["oesp_th"]); g.call(set_, 2); g.call(save, 0)
+    g.branch("Br", "rows_done")
+    g.label("t3_r1_skip")
+    rect_toggle(262, 218, 463, 258, "koi_o_jtmr", "ojtmr", "t3_q0")
+    rect_toggle(473, 218, 674, 258, "koi_o_equip", "oequip", "t3_q1")
+    rect_toggle(262, 267, 463, 307, "koi_o_recall", "orecall", "t3_q2")
+    rect_toggle(473, 267, 674, 307, "koi_o_gult", "ogult", "t3_q3")
+    rect_toggle(262, 316, 463, 356, "koi_o_tower", "otower", "t3_q4")
+    rect_toggle(473, 316, 674, 356, "koi_o_line", "oline", "t3_q5")
+    g.branch("Br", "rows_done")
+    g.label("c_not_tab3")
 
     # ================= Tab 4 (Cai dat) =================
     g.ldloc(L["tab"]); g.ldc_i4(4); g.emit("Ceq"); g.branch("Brfalse", "c_not_tab4")
@@ -1441,6 +1516,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["esp"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["omon"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["ommm"]); g.branch("Brtrue", "esp_need_am")
+    g.ldloc(L["ojtmr"]); g.branch("Brtrue", "esp_need_am")
+    g.ldloc(L["otower"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["omenu"]); g.branch("Brfalse", "esp_done")
     g.ldloc(L["tab"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brfalse", "esp_done")
     g.label("esp_need_am")
@@ -1453,7 +1530,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     # ---- Camera smart cache: CameraSystem.MainCamera -> fallback Camera.main (4 frames + active check) ----
     g.ldc_i4(0); g.stloc(L["cam_ok"])
     g.ldloc(L["esp"]); g.branch("Brtrue", "need_cam_yes")
-    g.ldloc(L["omon"]); g.branch("Brfalse", "need_cam_done")
+    g.ldloc(L["omon"]); g.branch("Brtrue", "need_cam_yes")
+    g.ldloc(L["otower"]); g.branch("Brfalse", "need_cam_done")
     g.label("need_cam_yes")
     g.emit("Ldsfld", f_cam); g.stloc(L["cam"])
     g.ldloc(L["cam"]); g.branch("Brfalse", "cam_reload")
@@ -1485,7 +1563,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     # ---- MinimapSys live check (1 static read/frame + IsShow guard; never stale across matches) ----
     g.emit("Ldnull"); g.stloc(L["mmo"])
     g.ldloc(L["omm"]); g.branch("Brtrue", "mm_need")
-    g.ldloc(L["ommm"]); g.branch("Brfalse", "mm_cache_done")
+    g.ldloc(L["ommm"]); g.branch("Brtrue", "mm_need")
+    g.ldloc(L["ojtmr"]); g.branch("Brfalse", "mm_cache_done")
     g.label("mm_need")
     g.call(m_hub_mm, 0); g.stloc(L["mmo"])
     g.ldloc(L["mmo"]); g.branch("Brfalse", "mm_cache_done")
@@ -1660,6 +1739,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.label("hpos_st")
         g.stloc(L["hpos"])
         g.ldloc(L["hpos"]); g.emit("Ldfld", f_v3x); g.emit("Stsfld", f_hx)
+        g.ldloc(L["hpos"]); g.emit("Ldfld", f_v3y); g.emit("Stsfld", f_hy)
         g.ldloc(L["hpos"]); g.emit("Ldfld", f_v3z); g.emit("Stsfld", f_hz)
         g.ldc_i4(1); g.emit("Stsfld", f_has_host)
         g.ldloc(L["actor"]); g.call(m_al_cfg, 1); g.stloc(L["cfg"])
@@ -1938,6 +2018,15 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
         g.label("hero_onscr")
 
+        # ---- ESP scale factor (0=0.85x, 1=1.0x, 2=1.2x) ----
+        g.ldc_r4(1.0); g.stloc(L["esc_f"])
+        g.ldloc(L["oesp_sc"]); g.branch("Brtrue", "esc_not0")
+        g.ldc_r4(0.85); g.stloc(L["esc_f"]); g.branch("Br", "esc_ok")
+        g.label("esc_not0")
+        g.ldloc(L["oesp_sc"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brfalse", "esc_ok")
+        g.ldc_r4(1.2); g.stloc(L["esc_f"])
+        g.label("esc_ok")
+
         # ---- emit_hp_text() cached per hslot ----
         def emit_hp_text() -> None:
             g.ldloc(L["hp"]); g.emit("Conv_I4"); g.stloc(L["hpi"])
@@ -1969,11 +2058,43 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
         g.ldc_i4(-1); g.stloc(L["cd_off"])
 
-        x0 = ("sub", sx, side)
-        y0 = ("sub", sy, bh)
-        x1 = ("add", sx, side)
+        esc_e = ("l", L["esc_f"])
+        bh_e = ("mul", float(bh), esc_e)
+        side_e = ("mul", float(side), esc_e)
+        x0 = ("sub", sx, side_e)
+        y0 = ("sub", sy, bh_e)
+        x1 = ("add", sx, side_e)
         y1 = sy
-        pcy = ("sub", sy, 66.0)
+        pcy = ("sub", sy, ("mul", 66.0, esc_e))
+
+        # ---- 0) Duong ke Gank (oline): noi chan ban than -> chan dich ----
+        g.ldloc(L["oline"]); g.branch("Brfalse", "hero_noline")
+        g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "hero_noline")
+        g.ldloc(L["cam"]); g.emit("Ldsfld", f_hx); g.emit("Ldsfld", f_hy); g.emit("Ldsfld", f_hz); g.newobj(m_v3_ctor, 3)
+        g.call(m_w2s, 2); g.stloc(L["sp"])
+        g.ldloc(L["sp"]); g.emit("Ldfld", f_v3z); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brfalse", "hero_noline")
+        g.ldloc(L["sp"]); g.emit("Ldfld", f_v3x); g.stloc(L["hsx"])
+        g.ldloc(L["sh"]); g.emit("Conv_R4"); g.ldloc(L["sp"]); g.emit("Ldfld", f_v3y); g.emit("Sub"); g.stloc(L["hsy"])
+        g.ldloc(L["ratio"]); g.ldc_r4(0.35); g.emit("Clt"); g.branch("Brtrue", "ln_col_low")
+        g.ldloc(L["actor"]); g.call(m_al_bvis, 1); g.branch("Brfalse", "ln_col_fog")
+        g.ldloc(L["oesp_th"]); g.ldc_i4(1); g.emit("Ceq"); g.branch("Brtrue", "ln_col_fire")
+        g.ldloc(L["oesp_th"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brtrue", "ln_col_neon")
+        D.set_color((0.85, 0.94, 1.0, 0.42)); g.branch("Br", "ln_col_ok")
+        g.label("ln_col_fire")
+        D.set_color((1.0, 0.72, 0.36, 0.50)); g.branch("Br", "ln_col_ok")
+        g.label("ln_col_neon")
+        D.set_color((0.80, 0.58, 1.0, 0.48)); g.branch("Br", "ln_col_ok")
+        g.label("ln_col_fog")
+        D.set_color((1.0, 0.80, 0.32, 0.62)); g.branch("Br", "ln_col_ok")
+        g.label("ln_col_low")
+        D.set_color((1.0, 0.32, 0.38, 0.72))
+        g.label("ln_col_ok")
+        for li in range(1, 9):
+            t_k = li / 9.0
+            lx_e = ("add", ("l", L["hsx"]), ("mul", ("sub", sx, ("l", L["hsx"])), t_k))
+            ly_e = ("add", ("l", L["hsy"]), ("mul", ("sub", sy, ("l", L["hsy"])), t_k))
+            D.fill_raw(("sub", lx_e, 1.5), ("sub", ly_e, 1.5), 3.0, 3.0)
+        g.label("hero_noline")
 
         # ---- 1) Vong radar duoi chan (oring): halo + ellip + 2 cung quet ----
         g.ldloc(L["oring"]); g.branch("Brfalse", "hero_noring")
@@ -2004,11 +2125,19 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         draw_tex_static(f_tex_ring_thin, ("sub", sx, 24.0), ("sub", pcy, 24.0), 48.0, 48.0, (1.0, 1.0, 1.0, 0.35))
         g.label("v3_icon_done")
 
-        # ---- 3) Bracket 4 goc vat doi mau (obox): low do / ult ready vang / binh thuong xanh bang ----
+        # ---- 3) Bracket 4 goc vat doi mau (obox): low do / ult ready vang / theme ----
         g.ldloc(L["obox"]); g.branch("Brfalse", "hero_nobox")
         g.ldloc(L["ratio"]); g.ldc_r4(0.35); g.emit("Clt"); g.branch("Brtrue", "v3_acc_low")
         g.ldloc(L["s3_rdy"]); g.branch("Brtrue", "v3_acc_gold")
+        g.ldloc(L["oesp_th"]); g.ldc_i4(1); g.emit("Ceq"); g.branch("Brtrue", "v3_acc_fire")
+        g.ldloc(L["oesp_th"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brtrue", "v3_acc_neon")
         D.set_color((0.596, 0.918, 1.0, 0.96))
+        g.branch("Br", "v3_acc_done")
+        g.label("v3_acc_fire")
+        D.set_color((1.0, 0.62, 0.28, 0.98))
+        g.branch("Br", "v3_acc_done")
+        g.label("v3_acc_neon")
+        D.set_color((0.78, 0.52, 1.0, 0.98))
         g.branch("Br", "v3_acc_done")
         g.label("v3_acc_low")
         D.set_color((1.0, 0.52, 0.52, 0.98))
@@ -2047,6 +2176,10 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         emit_hp_text()
         draw_tex_static(f_tex_badge, ("sub", sx, 30.0), ("sub", sy, 22.0), 60.0, 16.0, (0.9, 1.0, 1.0, 0.92))
         D.label_var(("sub", sx, 30.0), ("sub", sy, 22.0), 60.0, 16.0, L["lblname"], L["st_hp"], (0.95, 0.97, 1.0, 1.0))
+        g.ldloc(L["ratio"]); g.ldc_r4(0.25); g.emit("Clt"); g.branch("Brfalse", "hero_no_exec")
+        draw_tex_static(f_tex_badge, ("sub", sx, 22.0), ("sub", y0, 18.0), 44.0, 15.0, (0.95, 0.16, 0.24, 0.95))
+        D.label(("sub", sx, 22.0), ("sub", y0, 18.0), 44.0, 15.0, "[HẠ!]", L["st_hp"], (1.0, 0.96, 0.96, 1.0))
+        g.label("hero_no_exec")
         g.label("hero_nohp")
 
         # ---- 5) Ten bat giac trong dinh khung (oname) ----
@@ -2090,6 +2223,118 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         draw_tex_static(f_tex_badge, ("add", x0, 4.0), ("add", y0, 4.0), 72.0, 16.0, (0.9, 1.0, 1.0, 0.92))
         D.label_var(("add", x0, 4.0), ("add", y0, 4.0), 72.0, 16.0, L["lblname"], L["st_hp"], (0.96, 0.98, 1.0, 1.0))
         g.label("hero_noname")
+
+        # ---- 5b) Canh bao Chieu cuoi toan ban do (ogult) ----
+        g.ldloc(L["ogult"]); g.branch("Brfalse", "hero_gult_done")
+        g.ldloc(L["draw"]); g.ldc_i4(6); g.emit("Clt"); g.branch("Brfalse", "hero_gult_done")
+        for gid in (112, 136, 149, 180, 190, 191, 196, 530, 533):
+            g.ldloc(L["cfg"]); g.ldc_i4(gid); g.emit("Ceq"); g.branch("Brtrue", "gult_is_hero")
+        g.branch("Br", "hero_gult_done")
+        g.label("gult_is_hero")
+        g.ldloc(L["sklen"]); g.ldc_i4(4); g.emit("Clt"); g.branch("Brtrue", "hero_gult_done")
+        g.ldloc(L["ska"]); g.ldc_i4(3); g.emit("Ldelem_Ref"); g.stloc(L["sks"])
+        emit_slot_cd("gult", L["s3_cd"], 3)
+        for gi in range(6):
+            g.ldloc(L["draw"]); g.ldc_i4(gi); g.emit("Ceq"); g.branch("Brfalse", f"gult_n{gi}")
+            g.emit("Ldsfld", prev_ult_slots[gi]); g.branch("Brtrue", f"gult_upd{gi}")
+            g.ldloc(L["s3_cd"]); g.ldc_i4(15); g.emit("Clt"); g.branch("Brtrue", f"gult_upd{gi}")
+            g.ldloc(L["now"]); g.ldc_r4(3.5); g.emit("Add"); g.emit("Stsfld", f_gult_until)
+            emit_hero_name_lookup()
+            g.ldloc(L["lblname"]); g.emit("Stsfld", f_gult_name)
+            g.label(f"gult_upd{gi}")
+            g.ldloc(L["s3_cd"]); g.emit("Stsfld", prev_ult_slots[gi])
+            g.branch("Br", "hero_gult_done")
+            g.label(f"gult_n{gi}")
+        g.label("hero_gult_done")
+
+        # ---- 5c) Theo doi Bien ve 8.0s (orecall) ----
+        g.ldloc(L["orecall"]); g.branch("Brfalse", "hero_rc_done")
+        g.ldloc(L["draw"]); g.ldc_i4(6); g.emit("Clt"); g.branch("Brfalse", "hero_rc_done")
+        g.ldc_i4(0); g.stloc(L["tmp"])
+        g.ldloc(L["skc"]); g.branch("Brfalse", "rc_chk_done")
+        g.ldloc(L["skc"]); g.emit("Ldfld", f_sk_curslot); g.stloc(L["sks"])
+        g.ldloc(L["sks"]); g.branch("Brfalse", "rc_chk_done")
+        g.ldloc(L["sks"]); g.emit("Ldfld", f_slot_type); g.ldc_i4(6); g.emit("Ceq"); g.branch("Brfalse", "rc_chk_id")
+        g.ldc_i4(1); g.stloc(L["tmp"]); g.branch("Br", "rc_chk_done")
+        g.label("rc_chk_id")
+        g.ldloc(L["sks"]); g.call(m_slot_id, 1); g.stloc(L["sk_id"])
+        for rsid in (80100, 80101, 80102, 100001):
+            g.ldloc(L["sk_id"]); g.ldc_i4(rsid); g.emit("Ceq"); g.branch("Brfalse", f"rc_id_{rsid}")
+            g.ldc_i4(1); g.stloc(L["tmp"]); g.branch("Br", "rc_chk_done")
+            g.label(f"rc_id_{rsid}")
+        g.label("rc_chk_done")
+        g.ldc_r4(0.0); g.stloc(L["rc_rem"])
+        for ri, (frcc, frct) in enumerate(rc_slots):
+            g.ldloc(L["draw"]); g.ldc_i4(ri); g.emit("Ceq"); g.branch("Brfalse", f"rc_s_n{ri}")
+            g.ldloc(L["tmp"]); g.branch("Brfalse", f"rc_s_off{ri}")
+            g.emit("Ldsfld", frcc); g.ldloc(L["cfg"]); g.emit("Ceq"); g.branch("Brfalse", f"rc_s_new{ri}")
+            g.emit("Ldsfld", frct); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brtrue", f"rc_s_calc{ri}")
+            g.label(f"rc_s_new{ri}")
+            g.ldloc(L["cfg"]); g.emit("Stsfld", frcc)
+            g.ldloc(L["now"]); g.emit("Stsfld", frct)
+            g.label(f"rc_s_calc{ri}")
+            g.ldc_r4(8.0); g.ldloc(L["now"]); g.emit("Ldsfld", frct); g.emit("Sub"); g.emit("Sub"); g.stloc(L["rc_rem"])
+            g.branch("Br", "rc_draw")
+            g.label(f"rc_s_off{ri}")
+            g.ldc_r4(0.0); g.emit("Stsfld", frct)
+            g.branch("Br", "hero_rc_done")
+            g.label(f"rc_s_n{ri}")
+        g.label("rc_draw")
+        g.ldloc(L["rc_rem"]); g.ldc_r4(0.05); g.emit("Cgt"); g.branch("Brfalse", "hero_rc_done")
+        g.ldloc(L["rc_rem"]); g.ldc_r4(8.2); g.emit("Cgt"); g.branch("Brtrue", "hero_rc_done")
+        g.ldloc(L["rc_rem"]); g.ldc_r4(8.0); g.emit("Div"); g.stloc(L["tmpf"])
+        D.fill(("sub", sx, 34.0), ("sub", y0, 34.0), 68.0, 12.0, (0.04, 0.06, 0.10, 0.90))
+        D.fill(("sub", sx, 33.0), ("sub", y0, 33.0), ("mul", ("l", L["tmpf"]), 66.0), 10.0, (0.24, 0.86, 1.0, 0.96))
+        g.ldloc(L["rc_rem"]); g.ldc_r4(0.5); g.emit("Add"); g.emit("Conv_I4"); g.stloc(L["tmp"])
+        g.ldloc(L["tmp"]); g.ldc_i4(0); g.emit("Clt"); g.branch("Brtrue", "hero_rc_done")
+        g.ldloc(L["tmp"]); g.ldc_i4(10); g.emit("Clt"); g.branch("Brfalse", "hero_rc_done")
+        g.ldstr("B.Về "); g.emit("Ldsfld", f_cd_strs); g.ldloc(L["tmp"]); g.emit("Ldelem_Ref"); g.ldstr("s"); g.call(m_concat3, 3); g.stloc(L["lblname"])
+        D.label_var(("sub", sx, 34.0), ("sub", y0, 36.0), 68.0, 16.0, L["lblname"], L["st_hp"], (1.0, 0.98, 0.90, 1.0))
+        g.label("hero_rc_done")
+
+        # ---- 5d) Theo doi Do bao menh (oequip): GHM / BS / LDM / TNT (quet moi 1.2s) ----
+        g.ldloc(L["oequip"]); g.branch("Brfalse", "hero_eq_done")
+        g.ldloc(L["draw"]); g.ldc_i4(6); g.emit("Clt"); g.branch("Brfalse", "hero_eq_done")
+        g.ldc_i4(0); g.stloc(L["eqm"])
+        for ei, (feqc, feqt, feqm) in enumerate(eq_slots):
+            g.ldloc(L["draw"]); g.ldc_i4(ei); g.emit("Ceq"); g.branch("Brfalse", f"eq_s_n{ei}")
+            g.emit("Ldsfld", feqc); g.ldloc(L["cfg"]); g.emit("Ceq"); g.branch("Brfalse", f"eq_s_scan{ei}")
+            g.ldloc(L["now"]); g.emit("Ldsfld", feqt); g.emit("Clt"); g.branch("Brfalse", f"eq_s_scan{ei}")
+            g.emit("Ldsfld", feqm); g.stloc(L["eqm"]); g.branch("Br", "eq_draw")
+            g.label(f"eq_s_scan{ei}")
+            g.ldloc(L["cfg"]); g.emit("Stsfld", feqc)
+            g.ldloc(L["now"]); g.ldc_r4(1.2); g.emit("Add"); g.emit("Stsfld", feqt)
+            g.ldloc(L["actor"]); g.emit("Ldfld", f_eqcomp); g.stloc(L["eqc"])
+            g.ldloc(L["eqc"]); g.branch("Brfalse", f"eq_s_store{ei}")
+            for bit_i, eids in enumerate(((1337, 13370), (1242, 12420, 1422), (1127, 11270, 11271), (1338,))):
+                for eid in eids:
+                    g.ldloc(L["eqc"]); g.ldc_i4(eid); g.call(m_eq_amt, 2); g.ldc_i4(0); g.emit("Cgt")
+                    g.branch("Brfalse", f"eq_b{ei}_{bit_i}_{eid}")
+                    g.ldloc(L["eqm"]); g.ldc_i4(1 << bit_i); g.emit("Or"); g.stloc(L["eqm"])
+                    g.branch("Br", f"eq_b{ei}_{bit_i}_ok")
+                    g.label(f"eq_b{ei}_{bit_i}_{eid}")
+                g.label(f"eq_b{ei}_{bit_i}_ok")
+            g.label(f"eq_s_store{ei}")
+            g.ldloc(L["eqm"]); g.emit("Stsfld", feqm)
+            g.branch("Br", "eq_draw")
+            g.label(f"eq_s_n{ei}")
+        g.label("eq_draw")
+        g.ldloc(L["eqm"]); g.branch("Brfalse", "hero_eq_done")
+        g.ldc_r4(0.0); g.stloc(L["tmpf"])
+        for bit_i, (btag, bcol) in enumerate((
+            ("GHM", (1.0, 0.84, 0.36, 0.96)),
+            ("BS", (0.38, 0.88, 1.0, 0.96)),
+            ("LĐM", (1.0, 0.36, 0.46, 0.96)),
+            ("TNT", (0.73, 0.61, 1.0, 0.96)),
+        )):
+            g.ldloc(L["eqm"]); g.ldc_i4(1 << bit_i); g.emit("And"); g.branch("Brfalse", f"eq_d_{bit_i}")
+            bx_e = ("add", x1, 4.0)
+            by_e = ("add", y0, ("l", L["tmpf"]))
+            draw_tex_static(f_tex_badge, bx_e, by_e, 30.0, 14.0, (0.04, 0.05, 0.08, 0.92))
+            D.label(bx_e, by_e, 30.0, 14.0, btag, L["st_hp"], bcol)
+            g.ldloc(L["tmpf"]); g.ldc_r4(15.0); g.emit("Add"); g.stloc(L["tmpf"])
+            g.label(f"eq_d_{bit_i}")
+        g.label("hero_eq_done")
 
         # ---- 6) Fan S1/S2/S3 duoi chan + CD (ocd) ----
         g.ldloc(L["ocd"]); g.branch("Brfalse", "v3_fan_done")
@@ -2199,6 +2444,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldc_i4(0); g.emit("Stsfld", f_boss_cnt)
         g.ldloc(L["omon"]); g.branch("Brtrue", "mon_start")
         g.ldloc(L["ommm"]); g.branch("Brtrue", "mon_start")
+        g.ldloc(L["ojtmr"]); g.branch("Brtrue", "mon_start")
         g.ldloc(L["omenu"]); g.branch("Brfalse", "mon_end")
         g.ldloc(L["tab"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brfalse", "mon_end")
         g.label("mon_start")
@@ -2237,6 +2483,59 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
             g.branch("Br", "mon_boss_rec_done")
             g.label(f"boss_rec_n{bi}")
         g.label("mon_boss_rec_done")
+
+        # ---- Dem hoi sinh Rung & Bua (ojtmr): Buff 90s / Dragon 120s / Caesar 180s ----
+        g.ldloc(L["ojtmr"]); g.branch("Brfalse", "mon_jt_rec_done")
+        g.ldloc(L["hpt"]); g.ldc_r4(2500.0); g.emit("Clt"); g.branch("Brtrue", "mon_jt_rec_done")
+        g.ldloc(L["actor"]); g.call(m_al_cfg, 1); g.stloc(L["cfg"])
+        g.ldc_r4(0.0); g.stloc(L["jt_dur"])
+        for jid in (7010, 7011, 547010, 547011, 34270010, 34270011, 34270030, 34270031):
+            g.ldloc(L["cfg"]); g.ldc_i4(jid); g.emit("Ceq"); g.branch("Brfalse", f"jtb_{jid}")
+            g.ldc_r4(90.0); g.stloc(L["jt_dur"]); g.branch("Br", "jt_dur_ok")
+            g.label(f"jtb_{jid}")
+        for jid in (123, 124, 7012, 7050, 70093, 70504, 34270012, 34270093):
+            g.ldloc(L["cfg"]); g.ldc_i4(jid); g.emit("Ceq"); g.branch("Brfalse", f"jtd_{jid}")
+            g.ldc_r4(120.0); g.stloc(L["jt_dur"]); g.branch("Br", "jt_dur_ok")
+            g.label(f"jtd_{jid}")
+        for jid in (7009, 7024, 7051, 70092, 70094, 70514, 34270009, 34270024, 34270092):
+            g.ldloc(L["cfg"]); g.ldc_i4(jid); g.emit("Ceq"); g.branch("Brfalse", f"jtc_{jid}")
+            g.ldc_r4(180.0); g.stloc(L["jt_dur"]); g.branch("Br", "jt_dur_ok")
+            g.label(f"jtc_{jid}")
+        g.branch("Br", "mon_jt_rec_done")
+        g.label("jt_dur_ok")
+        emit_actor_pos("jt")
+        g.ldc_i4(-1); g.stloc(L["jt_idx"])
+        for ji, (fjcfg, fjdur, fjx, fjz, fjseen, fjend) in enumerate(jt_slots):
+            g.emit("Ldsfld", fjcfg); g.ldloc(L["cfg"]); g.emit("Ceq"); g.branch("Brfalse", f"jtm_n{ji}")
+            g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3x); g.emit("Ldsfld", fjx); g.emit("Sub"); g.stloc(L["tmpf"])
+            g.ldloc(L["tmpf"]); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brtrue", f"jtx_p{ji}")
+            g.ldloc(L["tmpf"]); g.emit("Neg"); g.stloc(L["tmpf"])
+            g.label(f"jtx_p{ji}")
+            g.ldloc(L["tmpf"]); g.ldc_r4(12.0); g.emit("Cgt"); g.branch("Brtrue", f"jtm_n{ji}")
+            g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3z); g.emit("Ldsfld", fjz); g.emit("Sub"); g.stloc(L["tmpf"])
+            g.ldloc(L["tmpf"]); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brtrue", f"jtz_p{ji}")
+            g.ldloc(L["tmpf"]); g.emit("Neg"); g.stloc(L["tmpf"])
+            g.label(f"jtz_p{ji}")
+            g.ldloc(L["tmpf"]); g.ldc_r4(12.0); g.emit("Cgt"); g.branch("Brtrue", f"jtm_n{ji}")
+            g.ldloc(L["frame"]); g.emit("Stsfld", fjseen)
+            g.ldc_r4(0.0); g.emit("Stsfld", fjend)
+            g.branch("Br", "mon_jt_rec_done")
+            g.label(f"jtm_n{ji}")
+            g.ldloc(L["jt_idx"]); g.ldc_i4(0); g.branch("Bge", f"jtf_n{ji}")
+            g.emit("Ldsfld", fjcfg); g.branch("Brtrue", f"jtf_n{ji}")
+            g.ldc_i4(ji); g.stloc(L["jt_idx"])
+            g.label(f"jtf_n{ji}")
+        for ji, (fjcfg, fjdur, fjx, fjz, fjseen, fjend) in enumerate(jt_slots):
+            g.ldloc(L["jt_idx"]); g.ldc_i4(ji); g.emit("Ceq"); g.branch("Brfalse", f"jta_n{ji}")
+            g.ldloc(L["cfg"]); g.emit("Stsfld", fjcfg)
+            g.ldloc(L["jt_dur"]); g.emit("Stsfld", fjdur)
+            g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3x); g.emit("Stsfld", fjx)
+            g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3z); g.emit("Stsfld", fjz)
+            g.ldloc(L["frame"]); g.emit("Stsfld", fjseen)
+            g.ldc_r4(0.0); g.emit("Stsfld", fjend)
+            g.branch("Br", "mon_jt_rec_done")
+            g.label(f"jta_n{ji}")
+        g.label("mon_jt_rec_done")
 
         # Doc lap voi L["esp"]: chi ve khi omon == 1 hoac ommm == 1
         g.ldloc(L["omon"]); g.branch("Brtrue", "mon_want_draw")
@@ -2301,6 +2600,96 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.label("mon_disp_done")
 
     mon_loop()
+
+    # ---- Ve Dem hoi sinh Rung tren Minimap (ojtmr) ----
+    g.ldc_i4(0); g.emit("Stsfld", f_jtmr_cnt)
+    g.ldloc(L["ojtmr"]); g.branch("Brfalse", "jtmr_draw_done")
+    for ji, (fjcfg, fjdur, fjx, fjz, fjseen, fjend) in enumerate(jt_slots):
+        g.emit("Ldsfld", fjcfg); g.branch("Brfalse", f"jtdr_next{ji}")
+        g.emit("Ldsfld", fjseen); g.ldloc(L["frame"]); g.emit("Ceq"); g.branch("Brtrue", f"jtdr_next{ji}")
+        g.emit("Ldsfld", fjend); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brtrue", f"jtdr_chk{ji}")
+        g.ldloc(L["now"]); g.emit("Ldsfld", fjdur); g.emit("Add"); g.emit("Stsfld", fjend)
+        g.label(f"jtdr_chk{ji}")
+        g.emit("Ldsfld", fjend); g.ldloc(L["now"]); g.emit("Sub"); g.stloc(L["tmpf"])
+        g.ldloc(L["tmpf"]); g.ldc_r4(0.5); g.emit("Cgt"); g.branch("Brtrue", f"jtdr_show{ji}")
+        g.ldc_i4(0); g.emit("Stsfld", fjcfg)
+        g.ldc_r4(0.0); g.emit("Stsfld", fjend)
+        g.branch("Br", f"jtdr_next{ji}")
+        g.label(f"jtdr_show{ji}")
+        g.emit("Ldsfld", f_jtmr_cnt); g.ldc_i4(1); g.emit("Add"); g.emit("Stsfld", f_jtmr_cnt)
+        g.ldloc(L["mmo"]); g.branch("Brfalse", f"jtdr_next{ji}")
+        g.emit("Ldsfld", fjx); g.ldc_r4(0.0); g.emit("Ldsfld", fjz); g.newobj(m_v3_ctor, 3); g.stloc(L["vec3"])
+        emit_mm_coords(f"jtmm{ji}")
+        g.ldloc(L["mm_ok"]); g.branch("Brfalse", f"jtdr_next{ji}")
+        g.ldloc(L["tmpf"]); g.ldc_r4(0.5); g.emit("Add"); g.emit("Conv_I4"); g.stloc(L["tmp"])
+        g.ldloc(L["tmp"]); g.ldc_i4(0); g.emit("Clt"); g.branch("Brtrue", f"jtdr_next{ji}")
+        g.ldloc(L["tmp"]); g.ldc_i4(200); g.emit("Clt"); g.branch("Brfalse", f"jtdr_next{ji}")
+        g.emit("Ldsfld", f_cd_strs); g.ldloc(L["tmp"]); g.emit("Ldelem_Ref"); g.stloc(L["lblname"])
+        draw_tex_static(f_tex_disc, ("sub", ("l", L["gx1"]), 10.0), ("sub", ("l", L["gy1"]), 10.0), 20.0, 20.0, (0.04, 0.06, 0.10, 0.86))
+        D.label_var(("sub", ("l", L["gx1"]), 12.0), ("sub", ("l", L["gy1"]), 10.0), 24.0, 20.0, L["lblname"], L["st_hp"], (1.0, 0.90, 0.42, 1.0))
+        g.label(f"jtdr_next{ji}")
+    g.label("jtmr_draw_done")
+
+    # ---- Banner Canh bao Chieu cuoi toan ban do (ogult) ----
+    g.ldloc(L["ogult"]); g.branch("Brfalse", "gult_banner_done")
+    g.emit("Ldsfld", f_gult_until); g.ldloc(L["now"]); g.emit("Cgt"); g.branch("Brfalse", "gult_banner_done")
+    g.emit("Ldsfld", f_gult_name); g.branch("Brfalse", "gult_banner_done")
+    g.ldstr("⚠ "); g.emit("Ldsfld", f_gult_name); g.ldstr(" vừa dùng Chiêu cuối!"); g.call(m_concat3, 3); g.stloc(L["lblname"])
+    draw_tex_static(f_tex_badge, ("sub", ("mul", ("i", L["sw"]), 0.5), 145.0), 16.0, 290.0, 28.0, (0.85, 0.12, 0.20, 0.94))
+    D.label_var(("sub", ("mul", ("i", L["sw"]), 0.5), 145.0), 16.0, 290.0, 28.0, L["lblname"], L["st_bold"], (1.0, 0.96, 0.88, 1.0))
+    g.label("gult_banner_done")
+
+    # ---- Canh bao Tam tru dich (otower) ----
+    g.ldloc(L["otower"]); g.branch("Brfalse", "tower_done")
+    g.ldloc(L["cam_ok"]); g.branch("Brfalse", "tower_done")
+    g.ldloc(L["am"]); g.emit("Ldfld", f_am_towers); g.stloc(L["mlist"])
+    g.ldloc(L["mlist"]); g.branch("Brfalse", "tower_done")
+    g.ldloc(L["mlist"]); g.call(m_ienum_getenum, 1); g.stloc(L["menum"])
+    g.ldloc(L["menum"]); g.branch("Brfalse", "tower_done")
+    g.ldc_i4(0); g.stloc(L["mcnt"])
+    g.ldc_i4(0); g.stloc(L["tmp"])
+    g.label("tw_loop")
+    g.ldloc(L["mcnt"]); g.ldc_i4(24); g.emit("Cgt"); g.branch("Brtrue", "tw_end")
+    g.ldloc(L["menum"]); g.call(m_ienum_move, 1); g.branch("Brfalse", "tw_end")
+    g.ldloc(L["mcnt"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["mcnt"])
+    g.ldloc(L["menum"]); g.call(m_ienum_cur, 1); g.stloc(L["actor"])
+    g.ldloc(L["actor"]); g.branch("Brfalse", "tw_loop")
+    g.ldloc(L["actor"]); g.call(handle_ext, 1); g.stloc(L["actor"])
+    g.ldloc(L["actor"]); g.branch("Brfalse", "tw_loop")
+    g.ldloc(L["actor"]); g.call(m_al_ishost, 1); g.branch("Brtrue", "tw_loop")
+    g.ldloc(L["actor"]); g.emit("Ldfld", f_vc); g.stloc(L["vc"])
+    g.ldloc(L["vc"]); g.branch("Brfalse", "tw_loop")
+    g.ldloc(L["vc"]); g.call(m_al_hp, 1); g.ldc_i4(0); g.emit("Cgt"); g.branch("Brfalse", "tw_loop")
+    emit_actor_pos("tw")
+    g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "tw_scr")
+    g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3x); g.emit("Ldsfld", f_hx); g.emit("Sub"); g.stloc(L["tmpf"])
+    g.ldloc(L["tmpf"]); g.ldloc(L["tmpf"]); g.emit("Mul")
+    g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3z); g.emit("Ldsfld", f_hz); g.emit("Sub"); g.stloc(L["tmpf"])
+    g.ldloc(L["tmpf"]); g.ldloc(L["tmpf"]); g.emit("Mul"); g.emit("Add")
+    g.ldc_r4(90.25); g.emit("Cgt"); g.branch("Brtrue", "tw_scr")
+    g.ldc_i4(1); g.stloc(L["tmp"])
+    g.label("tw_scr")
+    g.ldloc(L["cam"]); g.ldloc(L["vec3"]); g.call(m_w2s, 2); g.stloc(L["sp"])
+    g.ldloc(L["sp"]); g.emit("Ldfld", f_v3z); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brfalse", "tw_loop")
+    g.ldloc(L["sp"]); g.emit("Ldfld", f_v3x); g.stloc(L["sx"])
+    g.ldloc(L["sh"]); g.emit("Conv_R4"); g.ldloc(L["sp"]); g.emit("Ldfld", f_v3y); g.emit("Sub"); g.stloc(L["sy"])
+    g.ldloc(L["sx"]); g.ldc_r4(0.0); g.emit("Clt"); g.branch("Brtrue", "tw_loop")
+    g.ldloc(L["sx"]); g.ldloc(L["sw"]); g.emit("Conv_R4"); g.emit("Cgt"); g.branch("Brtrue", "tw_loop")
+    g.ldloc(L["sy"]); g.ldc_r4(0.0); g.emit("Clt"); g.branch("Brtrue", "tw_loop")
+    g.ldloc(L["sy"]); g.ldloc(L["sh"]); g.emit("Conv_R4"); g.emit("Cgt"); g.branch("Brtrue", "tw_loop")
+    draw_tex_static(f_tex_ring_thin, ("sub", ("l", L["sx"]), 28.0), ("sub", ("l", L["sy"]), 12.0), 56.0, 24.0, (1.0, 0.36, 0.24, 0.85))
+    D.label(("sub", ("l", L["sx"]), 28.0), ("add", ("l", L["sy"]), 12.0), 56.0, 14.0, "TRỤ ĐỊCH", L["st_hp"], (1.0, 0.65, 0.45, 0.95))
+    g.branch("Br", "tw_loop")
+    g.label("tw_end")
+    g.ldloc(L["menum"]); g.branch("Brfalse", "tw_disp_done")
+    g.ldloc(L["menum"]); g.emit("Isinst", t_idisp); g.stloc(L["disp"])
+    g.ldloc(L["disp"]); g.branch("Brfalse", "tw_disp_done")
+    g.ldloc(L["disp"]); g.call(m_idisp_disp, 1)
+    g.label("tw_disp_done")
+    g.ldloc(L["tmp"]); g.branch("Brfalse", "tower_done")
+    draw_tex_static(f_tex_badge, ("sub", ("mul", ("i", L["sw"]), 0.5), 95.0), 52.0, 190.0, 24.0, (0.92, 0.22, 0.16, 0.94))
+    D.label(("sub", ("mul", ("i", L["sw"]), 0.5), 95.0), 52.0, 190.0, 24.0, "⚠ TRONG TẦM TRỤ!", L["st_bold"], (1.0, 0.96, 0.86, 1.0))
+    g.label("tower_done")
 
     g.label("esp_done")
 
@@ -2584,15 +2973,15 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.branch("Br", "page_draw_done")
     g.label("page2_draw")
     CT_P2 = (
-        ("Tầm trụ", "Vòng phạm vi trụ", f_ico_shield),
-        ("Đếm bùa", "Xanh & Đỏ", f_ico_cd),
-        ("Cảnh báo gank", "Rừng áp sát", f_ico_warn),
-        ("Dấu bụi cỏ", "Địch ẩn nấp", f_ico_box),
-        ("Mũi tên địch", "Quanh chân tướng", f_ico_sum),
-        ("+ Chức năng mới", "Ô mở rộng sẵn", f_ico_extra),
+        ("otower", "Tầm trụ", "Cảnh báo trụ địch", f_ico_shield),
+        ("ojtmr", "Đếm bùa", "90s · 120s · 180s", f_ico_cd),
+        ("oline", "Đường kẻ gank", "Nối chân tới địch", f_ico_warn),
+        ("orecall", "Biến về 8s", "Thanh đếm về nhà", f_ico_box),
+        ("oequip", "Đồ bảo mệnh", "GHM · BS · LĐM · TNT", f_ico_sum),
+        ("ogult", "Cảnh báo Ulti", "Chiêu cuối toàn map", f_ico_extra),
     )
-    for idx, (tname, tsub, tico) in enumerate(CT_P2):
-        emit_tile(f"ctp{idx}", tile_x(idx), tile_y(idx), None, tname, tsub, tico)
+    for idx, (locn, tname, tsub, tico) in enumerate(CT_P2):
+        emit_tile(f"ctp{idx}", tile_x(idx), tile_y(idx), locn, tname, tsub, tico)
     g.label("page_draw_done")
 
     # Camera card (x 246..690, y 322..450)
@@ -2652,12 +3041,11 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     # Right panel "Bo sung" (x 702..900, y 66..456)
     s_tex(702, 66, 198, 390, f_tex_right)
     s_label(714, 78, 100, 22, "Bổ sung", L["st_colhdr"], C_TXT)
-    s_label(814, 78, 74, 22, "3 mục", L["st_secr"], (1.0, 0.76, 0.51, 0.74))
+    s_label(814, 78, 74, 22, "4 mục", L["st_secr"], (1.0, 0.76, 0.51, 0.74))
     emit_sw_row("aux0", 714, 110, 174, "oname", "Tên tướng")
     emit_sw_row("aux1", 714, 159, 174, "odist", "Khoảng cách")
     emit_sw_row("aux2", 714, 208, 174, "onovis", "Ẩn khi thấy")
-    s_tex(714, 258, 174, 54, f_tex_dash)
-    s_label(714, 258, 174, 54, "+ Ô chờ chức năng mới", L["st_tinyt"], (1.0, 0.792, 0.573, 0.56))
+    emit_sw_row("aux3", 714, 257, 174, "oline", "Đường kẻ gank")
     g.branch("Br", "tab_content_done")
 
     # =====================================================================
@@ -2688,7 +3076,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     )
     for idx, (locn, tname, tsub, tico) in enumerate(BOSS_S):
         emit_tile(f"bs{idx}", tile_x(idx), tile_y(idx), locn, tname, tsub, tico)
-    emit_tile("bs5", tile_x(5), tile_y(5), None, "Đếm hồi sinh", "Chuẩn bị bổ sung", f_ico_extra)
+    emit_tile("bs5", tile_x(5), tile_y(5), "ojtmr", "Đếm hồi sinh", "90s · 120s · 180s", f_ico_extra)
 
     s_tex(702, 66, 198, 390, f_tex_right)
     s_label(714, 78, 150, 22, "Mục tiêu lớn", L["st_colhdr"], C_TXT)
@@ -2700,27 +3088,63 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.label("boss_ui_none")
     s_label(726, 134, 150, 16, "Chưa phát hiện mục tiêu", L["st_tinyt"], C_ORG)
     g.label("boss_ui_done")
+    s_tex(714, 174, 174, 56, f_tex_row_off)
+    s_label(726, 180, 150, 18, "Đếm hồi sinh", L["st_bold"], C_TXT)
+    g.emit("Ldsfld", f_jtmr_cnt); g.branch("Brfalse", "jtmr_ui_none")
+    s_label(726, 200, 150, 16, "Đang đếm ngược trên Map", L["st_tinyt"], C_GREEN)
+    g.branch("Br", "jtmr_ui_done")
+    g.label("jtmr_ui_none")
+    s_label(726, 200, 150, 16, "Chưa có bãi rừng chờ", L["st_tinyt"], C_ORG)
+    g.label("jtmr_ui_done")
     g.branch("Br", "tab_content_done")
 
     # =====================================================================
-    # TAB 3: Mo rong
+    # TAB 3: Mo rong (Tuy chinh Co / Mau ESP + Cac chuc nang nang cao)
     # =====================================================================
     g.label("m_not_tab2")
     g.ldloc(L["tab"]); g.ldc_i4(3); g.emit("Ceq"); g.branch("Brfalse", "m_not_tab3")
     s_tex(246, 66, 444, 390, f_tex_tall)
-    s_tex(422, 158, 44, 44, f_tex_icobox)
-    s_tex(434, 170, 20, 20, f_ico_extra, (1.0, 0.827, 0.533, 1.0))
-    s_label(296, 214, 344, 24, "Không gian mở rộng chức năng mới", L["st_btn"], (1.0, 0.886, 0.62, 1.0))
-    s_label(296, 246, 344, 20, "Mọi tính năng nâng cấp về sau gắn vào đây", L["st_center"], (0.96, 0.84, 0.78, 0.78))
-    s_label(296, 266, 344, 20, "hoặc thêm tab mới trên thanh Dock nổi", L["st_center"], (0.96, 0.84, 0.78, 0.78))
-    s_label(296, 286, 344, 20, "mà vẫn giữ nguyên chuyển động trượt mượt", L["st_center"], (0.96, 0.84, 0.78, 0.78))
-    s_label(296, 306, 344, 20, "và lưới Bento 6 ô.", L["st_center"], (0.96, 0.84, 0.78, 0.78))
+    s_label(262, 78, 280, 24, "Mở rộng & Tuỳ chỉnh ESP", L["st_colhdr"], C_TXT)
+
+    # Row 1: Co khung & chu ESP (0=0.85x, 1=1.0x, 2=1.2x)
+    s_tex(262, 110, 412, 40, f_tex_roww_on)
+    s_label(274, 110, 220, 40, "Cỡ khung & chữ ESP", L["st_bold"], C_TXT)
+    g.ldloc(L["oesp_sc"]); g.branch("Brtrue", "t3_sc_n0")
+    s_label(510, 110, 152, 40, "Nhỏ · 0.85x", L["st_secr"], C_ORG); g.branch("Br", "t3_sc_dn")
+    g.label("t3_sc_n0")
+    g.ldloc(L["oesp_sc"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brtrue", "t3_sc_2")
+    s_label(510, 110, 152, 40, "Chuẩn · 1.0x", L["st_secr"], C_ACC); g.branch("Br", "t3_sc_dn")
+    g.label("t3_sc_2")
+    s_label(510, 110, 152, 40, "Lớn · 1.20x", L["st_secr"], C_GREEN)
+    g.label("t3_sc_dn")
+
+    # Row 2: Bang mau ESP (0=Xanh Bang, 1=Hoa Nguyet, 2=Tim Neon)
+    s_tex(262, 159, 412, 40, f_tex_roww_on)
+    s_label(274, 159, 220, 40, "Bảng màu ESP", L["st_bold"], C_TXT)
+    g.ldloc(L["oesp_th"]); g.branch("Brtrue", "t3_th_n0")
+    s_label(510, 159, 152, 40, "Xanh Băng", L["st_secr"], C_ACC); g.branch("Br", "t3_th_dn")
+    g.label("t3_th_n0")
+    g.ldloc(L["oesp_th"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brtrue", "t3_th_2")
+    s_label(510, 159, 152, 40, "Hỏa Nguyệt", L["st_secr"], C_ORG); g.branch("Br", "t3_th_dn")
+    g.label("t3_th_2")
+    s_label(510, 159, 152, 40, "Tím Neon", L["st_secr"], (0.78, 0.56, 1.0, 1.0))
+    g.label("t3_th_dn")
+
+    # 6 quick switch rows (2x3) cho cac chuc nang moi
+    emit_sw_row("t3q0", 262, 218, 201, "ojtmr", "Đếm hồi sinh")
+    emit_sw_row("t3q1", 473, 218, 201, "oequip", "Đồ bảo mệnh")
+    emit_sw_row("t3q2", 262, 267, 201, "orecall", "Biến về 8s")
+    emit_sw_row("t3q3", 473, 267, 201, "ogult", "Cảnh báo Ulti")
+    emit_sw_row("t3q4", 262, 316, 201, "otower", "Tầm trụ địch")
+    emit_sw_row("t3q5", 473, 316, 201, "oline", "Đường kẻ gank")
 
     s_tex(702, 66, 198, 390, f_tex_right)
-    s_label(714, 78, 150, 22, "Module dự kiến", L["st_colhdr"], C_TXT)
-    s_label(714, 108, 174, 20, "• Tuỳ chỉnh màu ESP", L["st_lbl"], (0.96, 0.84, 0.78, 0.76))
-    s_label(714, 132, 174, 20, "• Cỡ khung & chữ", L["st_lbl"], (0.96, 0.84, 0.78, 0.76))
-    s_label(714, 156, 174, 20, "• Bộ đếm rừng nâng cao", L["st_lbl"], (0.96, 0.84, 0.78, 0.76))
+    s_label(714, 78, 150, 22, "Tính năng mới", L["st_colhdr"], C_TXT)
+    s_label(714, 108, 174, 20, "• Đường kẻ gank & [HẠ!]", L["st_lbl"], (0.96, 0.84, 0.78, 0.86))
+    s_label(714, 132, 174, 20, "• Đếm bùa/Rồng/Caesar", L["st_lbl"], (0.96, 0.84, 0.78, 0.86))
+    s_label(714, 156, 174, 20, "• Biến về 8s & Global Ulti", L["st_lbl"], (0.96, 0.84, 0.78, 0.86))
+    s_label(714, 180, 174, 20, "• GHM / BS / LĐM / TNT", L["st_lbl"], (0.96, 0.84, 0.78, 0.86))
+    s_label(714, 204, 174, 20, "• Cảnh báo tầm trụ địch", L["st_lbl"], (0.96, 0.84, 0.78, 0.86))
     g.branch("Br", "tab_content_done")
 
     # =====================================================================
