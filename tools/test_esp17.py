@@ -79,6 +79,8 @@ MMSYS = f"Assets.Scripts.GameSystem.MinimapSys, {P}"
 MMSYS_UT = f"Assets.Scripts.GameSystem.MiniMapSysUT, {P}"
 TEXFMT = f"UnityEngine.TextureFormat, {CORE}"
 CRYPTIC_INT = "CrypticInt32, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+HEROWRAP = f"Kyrios.Actor.HeroWrapperData, {P}"
+HEROWRAPSK = "NucleusDrive.Share.HeroWrapSkillData, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
 SKILL = f"Assets.Scripts.GameLogic.Skill, {P}"
 RESSKILLCFG = "ResData.ResSkillCfgInfo, AovTdr, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"
 TEXTCACHE = f"Assets.Scripts.Common.TextCache, {P}"
@@ -149,6 +151,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     t_single_ref = kh.ensure_type(b, f"System.Single&, {MSC}")
     t_texfmt = kh.ensure_type(b, TEXFMT)
     t_cryptic = kh.ensure_type(b, CRYPTIC_INT)
+    t_hw = kh.ensure_type(b, HEROWRAP)
+    t_hwsk = kh.ensure_type(b, HEROWRAPSK)
     t_skill = kh.ensure_type(b, SKILL)
     t_rescfg = kh.ensure_type(b, RESSKILLCFG)
     t_textcache = kh.ensure_type(b, TEXTCACHE)
@@ -242,6 +246,10 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     m_slot_id = add_em(b, t_skslot, "get_CurSkillID", [])
     m_slot_realsk = add_em(b, t_skslot, "get_RealSkillObj", [])
     m_cryptic_int = add_em(b, t_cryptic, "op_Implicit", [t_cryptic])
+    m_al_ashero = add_em(b, t_al, "AsHero", [])
+    m_hw_s3rdy = add_em(b, t_hw, "get_SkillSlot3Ready", [])
+    m_hw_s3cd = add_em(b, t_hw, "get_SkillSlot3CD", [])
+    m_hw_s5cd = add_em(b, t_hw, "get_SkillSlot5CD", [])
     m_skill_icon = add_em(b, t_skill, "get_IconName", [])
     m_tc_icon = add_em(b, t_textcache, "GetIconPath", [t_str])
     m_mcam_has = add_em(b, t_mcam, "HasInstance", [])
@@ -267,6 +275,12 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     f_slot_initcfg = len(b.fields); b.fields.append(ic.FieldDef(False, t_skslot, "InitSkillCfg"))
     f_rcfg_icon = len(b.fields); b.fields.append(ic.FieldDef(False, t_rescfg, "szIconPath"))
     f_cui_addeddir = len(b.fields); b.fields.append(ic.FieldDef(False, t_cui, "s_Sprite_Dynamic_AddedSkill_Dir"))
+    f_hw_sk1 = len(b.fields); b.fields.append(ic.FieldDef(False, t_hw, "heroWrapSkillData_1"))
+    f_hw_sk2 = len(b.fields); b.fields.append(ic.FieldDef(False, t_hw, "heroWrapSkillData_2"))
+    f_hw_sk3 = len(b.fields); b.fields.append(ic.FieldDef(False, t_hw, "heroWrapSkillData_3"))
+    f_hw_sk4 = len(b.fields); b.fields.append(ic.FieldDef(False, t_hw, "heroWrapSkillData_4"))
+    f_hw_sk5 = len(b.fields); b.fields.append(ic.FieldDef(False, t_hw, "heroWrapSkillData_5"))
+    f_hwsk_cd = len(b.fields); b.fields.append(ic.FieldDef(False, t_hwsk, "Skill1SlotCD"))
 
     # Hero icon cache: 16 slots (power-of-2)
     IC_SLOTS = 16
@@ -692,7 +706,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         "st_sec", "st_micro_l", "cd_strs", "m_strs", "ui_tex", "tr",
         "ratio", "acc_glow", "sk_slot_i",
         "s3_rdy", "s3_cd", "hudn", "hudx", "sk_cx", "sk_cy", "act",
-        "sum_tex", "sum_uv", "sum_cd",
+        "sum_tex", "sum_uv", "sum_cd", "hw", "sum_idx",
         "anim_f", "press_a", "pp_t", "xx", "tabn", "p_r",
     ]
     names: list[str] = []
@@ -1373,12 +1387,12 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["ui_tex"]); g.emit("Stsfld", f_tex_badge)
     g.label("badge_tex_ok")
 
-    # ---- static string tables (0 GC alloc per frame for CDs & distances) ----
+    # ---- static string tables (0 GC alloc per frame for CDs 0..199 & distances 0..119) ----
     g.emit("Ldsfld", f_cd_strs); g.branch("Brtrue", "str_tbl_ok")
-    g.ldc_i4(100); g.emit("Newarr", t_str); g.stloc(L["cd_strs"])
+    g.ldc_i4(200); g.emit("Newarr", t_str); g.stloc(L["cd_strs"])
     g.ldc_i4(0); g.stloc(L["tmp"])
     g.label("cd_tbl_loop")
-    g.ldloc(L["tmp"]); g.ldc_i4(100); g.emit("Clt"); g.branch("Brfalse", "cd_tbl_done")
+    g.ldloc(L["tmp"]); g.ldc_i4(200); g.emit("Clt"); g.branch("Brfalse", "cd_tbl_done")
     g.ldloc(L["cd_strs"]); g.ldloc(L["tmp"]); g.ldloc(L["tmp"]); g.call(m_i2s, 1); g.emit("Stelem_Ref")
     g.ldloc(L["tmp"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["tmp"])
     g.branch("Br", "cd_tbl_loop")
@@ -1694,9 +1708,16 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["ska"]); g.emit("Ldlen"); g.emit("Conv_I4"); g.stloc(L["sklen"])
         g.label("sk_lookup_done")
 
-        # s3_rdy: trang thai chi nguyet (slot 3) cho vien goc
+        # HeroWrapperData (synced natively every frame for enemies: S3/S5 in ArraySync & S1..S5 in StructSync)
+        g.ldloc(L["actor"]); g.call(m_al_ashero, 1); g.stloc(L["hw"])
+
+        # s3_rdy: trang thai chieu cuoi (slot 3) cho vien goc — uu tien HeroWrapperData, fallback SkillSlot
         g.ldc_i4(0); g.stloc(L["s3_rdy"])
         g.ldc_i4(0); g.stloc(L["s3_cd"])
+        g.ldloc(L["hw"]); g.branch("Brfalse", "s3_rdy_slot")
+        g.ldloc(L["hw"]); g.call(m_hw_s3rdy, 1); g.stloc(L["s3_rdy"])
+        g.branch("Br", "s3_state_done")
+        g.label("s3_rdy_slot")
         g.ldloc(L["sklen"]); g.ldc_i4(4); g.emit("Clt"); g.branch("Brtrue", "s3_state_done")
         g.ldloc(L["ska"]); g.ldc_i4(3); g.emit("Ldelem_Ref"); g.stloc(L["sks"])
         g.ldloc(L["sks"]); g.branch("Brfalse", "s3_state_done")
@@ -1707,16 +1728,34 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.emit("Ldnull"); g.stloc(L["sum_tex"])
         g.emit("Ldnull"); g.stloc(L["sum_uv"])
         g.ldc_i4(0); g.stloc(L["sum_cd"])
+        g.ldc_i4(-1); g.stloc(L["sum_idx"])
 
-        def emit_slot_cd(pfx: str, dest_loc: int) -> None:
+        _hw_sk_field = {1: f_hw_sk1, 2: f_hw_sk2, 3: f_hw_sk3, 4: f_hw_sk4, 5: f_hw_sk5}
+
+        def emit_slot_cd(pfx: str, dest_loc: int, slot_idx: int | None = None) -> None:
             g.ldc_i4(0); g.stloc(dest_loc)
+            g.ldc_i4(0); g.stloc(L["cd_val"])
+            g.ldloc(L["sks"]); g.branch("Brfalse", pfx + "_try_hw")
             g.ldloc(L["sks"]); g.call(m_slot_cd, 1); g.call(m_cryptic_int, 1); g.stloc(L["cd_val"])
             g.ldloc(L["cd_val"]); g.ldc_i4(0); g.branch("Bgt", pfx + "_cd_pos")
+            g.label(pfx + "_try_hw")
+            if slot_idx is not None:
+                g.ldloc(L["hw"]); g.branch("Brfalse", pfx + "_cd_done")
+                if slot_idx == 5:
+                    g.ldloc(L["hw"]); g.call(m_hw_s5cd, 1); g.stloc(L["cd_val"])
+                    g.ldloc(L["cd_val"]); g.ldc_i4(0); g.branch("Bgt", pfx + "_cd_pos")
+                elif slot_idx == 3:
+                    g.ldloc(L["hw"]); g.call(m_hw_s3cd, 1); g.emit("Conv_I4"); g.stloc(L["cd_val"])
+                    g.ldloc(L["cd_val"]); g.ldc_i4(0); g.branch("Bgt", pfx + "_cd_pos")
+                hwf = _hw_sk_field.get(slot_idx)
+                if hwf is not None:
+                    g.ldloc(L["hw"]); g.emit("Ldflda", hwf); g.emit("Ldfld", f_hwsk_cd); g.stloc(L["cd_val"])
+                    g.ldloc(L["cd_val"]); g.ldc_i4(0); g.branch("Bgt", pfx + "_cd_pos")
             g.branch("Br", pfx + "_cd_done")
             g.label(pfx + "_cd_pos")
             g.ldloc(L["cd_val"]); g.ldc_i4(999); g.emit("Add"); g.ldc_i4(1000); g.emit("Div"); g.stloc(dest_loc)
-            g.ldloc(dest_loc); g.ldc_i4(99); g.branch("Ble", pfx + "_cd_done")
-            g.ldc_i4(99); g.stloc(dest_loc)
+            g.ldloc(dest_loc); g.ldc_i4(199); g.branch("Ble", pfx + "_cd_done")
+            g.ldc_i4(199); g.stloc(dest_loc)
             g.label(pfx + "_cd_done")
 
         # Summoner / Bo Tro dynamic fallback: slot 5 -> 4 -> 6 (handles hero/mode slot variance)
@@ -1727,14 +1766,27 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
             g.ldloc(L["sks"]); g.emit("Ldfld", f_slot_initcfg); g.stloc(L["sk_cfg"])
             g.ldloc(L["sk_cfg"]); g.branch("Brfalse", f"sum_try_next{_si}")
             g.ldloc(L["sks"]); g.call(m_slot_id, 1); g.stloc(L["sk_id"])
-            g.ldloc(L["sk_id"]); g.ldc_i4(0); g.branch("Bgt", "sum_found")
+            g.ldloc(L["sk_id"]); g.ldc_i4(0); g.branch("Ble", f"sum_try_next{_si}")
+            g.ldc_i4(_sidx); g.stloc(L["sum_idx"])
+            g.branch("Br", "sum_found")
             g.label(f"sum_try_next{_si}")
+        # Fallback: even if SkillSlot icon missing, still read HeroWrapperData slot 5 CD
+        g.emit("Ldnull"); g.stloc(L["sks"])
+        emit_slot_cd("sumfb", L["sum_cd"], 5)
         g.branch("Br", "sumsk_done")
         g.label("sum_found")
         emit_load_skill_icon("huds", have_id=True)
         g.ldloc(L["p_tex"]); g.stloc(L["sum_tex"])
         g.ldloc(L["p_uv"]); g.stloc(L["sum_uv"])
-        emit_slot_cd("sumsk", L["sum_cd"])
+        g.ldloc(L["sum_idx"]); g.ldc_i4(4); g.emit("Ceq"); g.branch("Brtrue", "sum_cd_s4")
+        g.ldloc(L["sum_idx"]); g.ldc_i4(6); g.emit("Ceq"); g.branch("Brtrue", "sum_cd_s6")
+        emit_slot_cd("sumsk5", L["sum_cd"], 5)
+        g.branch("Br", "sumsk_done")
+        g.label("sum_cd_s4")
+        emit_slot_cd("sumsk4", L["sum_cd"], 4)
+        g.branch("Br", "sumsk_done")
+        g.label("sum_cd_s6")
+        emit_slot_cd("sumsk6", L["sum_cd"], 6)
         g.label("sumsk_done")
 
         # ---- HUD BO TRO (dich phai can doi theo hud_s tren moi co iPhone, bo tron kin goc vuong) ----
@@ -1753,12 +1805,13 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         hx = ("l", L["hudx"])
         # diamond top (center cx = hx + 50 * hud_s)
         draw_tex_static(f_diamond_tex, ("add", hx, H(40.0)), H(8.0), H(20.0), H(20.0), (1.0, 1.0, 1.0, 1.0))
-        # round portrait + red ring (36x36 inside 54px ring * hud_s -> 0 corner leak)
+        # round portrait: dark circular corner mask + subtle thin rim (no thick red donut)
         draw_tex_static(f_tex_disc, ("add", hx, H(24.0)), H(22.0), H(52.0), H(52.0), (0.02, 0.03, 0.05, 0.94))
         g.ldloc(L["h_tex"]); g.branch("Brfalse", "hud_p_none")
         D.tex_coords(("add", hx, H(32.0)), H(30.0), H(36.0), H(36.0), L["h_tex"], L["h_uv"])
         g.label("hud_p_none")
-        draw_tex_static(f_tex_ring, ("add", hx, H(23.0)), H(21.0), H(54.0), H(54.0), (1.0, 0.28, 0.30, 0.98))
+        draw_tex_static(f_tex_ring, ("add", hx, H(23.0)), H(21.0), H(54.0), H(54.0), (0.02, 0.03, 0.05, 0.98))
+        draw_tex_static(f_tex_ring_thin, ("add", hx, H(23.0)), H(21.0), H(54.0), H(54.0), (0.95, 0.32, 0.34, 0.72))
         # thin HP bar
         D.fill(("add", hx, H(12.0)), H(78.0), H(76.0), H(6.0), (0.02, 0.03, 0.05, 0.88))
         D.fill(("add", hx, H(14.0)), H(79.0), ("mul", ("l", L["ratio"]), H(72.0)), H(4.0), (0.25, 0.62, 1.0, 0.96))
@@ -1769,15 +1822,20 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.label("hud_sum_notex")
         draw_tex_static(f_tex_ring, ("add", hx, H(17.0)), H(90.0), H(66.0), H(66.0), (0.03, 0.035, 0.055, 0.99))
         draw_tex_static(f_tex_ring_thin, ("add", hx, H(17.0)), H(90.0), H(66.0), H(66.0), (0.98, 0.82, 0.48, 0.98))
-        g.ldloc(L["sum_cd"]); g.branch("Brfalse", "hud_sum_cd_done")
+        g.ldloc(L["sum_cd"]); g.ldc_i4(0); g.branch("Ble", "hud_sum_cd_done")
         draw_tex_static(f_tex_disc, ("add", hx, H(27.0)), H(100.0), H(46.0), H(46.0), (0.02, 0.03, 0.05, 0.76))
+        g.ldloc(L["sum_cd"]); g.ldc_i4(200); g.emit("Clt"); g.branch("Brfalse", "hud_sum_cd_i2s")
         g.emit("Ldsfld", f_cd_strs); g.ldloc(L["sum_cd"]); g.emit("Ldelem_Ref"); g.stloc(L["lblname"])
+        g.branch("Br", "hud_sum_cd_str")
+        g.label("hud_sum_cd_i2s")
+        g.ldloc(L["sum_cd"]); g.call(m_i2s, 1); g.stloc(L["lblname"])
+        g.label("hud_sum_cd_str")
         D.label_var(("add", hx, H(27.0)), H(100.0), H(46.0), H(46.0), L["lblname"], L["st_hudcd"], (1.0, 0.94, 0.86, 1.0))
         g.label("hud_sum_cd_done")
         g.ldloc(L["hudn"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["hudn"])
         g.label("hud_done")
 
-        # ---- Minimap enemy portrait (toa do that tu MiniMapSysUT, bo tron kin goc vuong) ----
+        # ---- Minimap enemy portrait (toa do that tu MiniMapSysUT, bo tron kin goc vuong, vien mong) ----
         g.ldloc(L["omm"]); g.branch("Brfalse", "hero_mm_done")
         emit_mm_coords("hero_mm")
         g.ldloc(L["mm_ok"]); g.branch("Brfalse", "hero_mm_done")
@@ -1786,7 +1844,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["h_tex"]); g.branch("Brfalse", "hero_mm_notex")
         draw_tex_static(f_tex_disc, ("sub", ex_m, 15.0), ("sub", ey_m, 15.0), 30.0, 30.0, (0.02, 0.03, 0.05, 0.96))
         D.tex_coords(("sub", ex_m, 10.0), ("sub", ey_m, 10.0), 20.0, 20.0, L["h_tex"], L["h_uv"])
-        draw_tex_static(f_tex_ring, ("sub", ex_m, 15.0), ("sub", ey_m, 15.0), 30.0, 30.0, (1.0, 0.28, 0.30, 0.98))
+        draw_tex_static(f_tex_ring, ("sub", ex_m, 15.0), ("sub", ey_m, 15.0), 30.0, 30.0, (0.02, 0.03, 0.05, 0.98))
+        draw_tex_static(f_tex_ring_thin, ("sub", ex_m, 15.0), ("sub", ey_m, 15.0), 30.0, 30.0, (0.95, 0.32, 0.34, 0.78))
         g.branch("Br", "hero_mm_done")
         g.label("hero_mm_notex")
         draw_tex_static(f_tex_disc, ("sub", ex_m, 5.0), ("sub", ey_m, 5.0), 10.0, 10.0, (1.0, 0.28, 0.30, 0.98))
@@ -1834,7 +1893,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["tmpf"]); g.stloc(L["wy"])
         g.label("warn_draw")
         draw_tex_static(f_tex_disc, ("sub", ("l", L["wx"]), 14.0), ("sub", ("l", L["wy"]), 14.0), 28.0, 28.0, (0.88, 0.18, 0.18, 0.92))
-        draw_tex_static(f_tex_ring, ("sub", ("l", L["wx"]), 15.0), ("sub", ("l", L["wy"]), 15.0), 30.0, 30.0, (1.0, 0.84, 0.40, 0.98))
+        draw_tex_static(f_tex_ring_thin, ("sub", ("l", L["wx"]), 15.0), ("sub", ("l", L["wy"]), 15.0), 30.0, 30.0, (1.0, 0.84, 0.40, 0.96))
         D.label(("sub", ("l", L["wx"]), 14.0), ("sub", ("l", L["wy"]), 14.0), 28.0, 28.0, "!", L["st_tab"], (1.0, 1.0, 1.0, 1.0))
         g.branch("Br", "hero_loop")
 
@@ -2026,15 +2085,16 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
             g.ldloc(L["sks"]); g.emit("Ldfld", f_slot_initcfg); g.stloc(L["sk_cfg"])
             g.ldloc(L["sk_cfg"]); g.branch("Brfalse", p + "_end")
             emit_load_skill_icon(p + "ic")
-            emit_slot_cd(p + "fan", L["sk_cd"])
+            emit_slot_cd(p + "fan", L["sk_cd"], slot_i)
             draw_tex_static(f_tex_disc, ("sub", fcx, 17.0), ("sub", fcy, 17.0), 34.0, 34.0, (0.02, 0.03, 0.05, 0.94))
             g.ldloc(L["p_tex"]); g.branch("Brfalse", p + "_notex")
             D.tex_coords(("sub", fcx, 11.0), ("sub", fcy, 11.0), 22.0, 22.0, L["p_tex"], L["p_uv"])
             g.label(p + "_notex")
-            draw_tex_static(f_tex_ring, ("sub", fcx, 18.0), ("sub", fcy, 18.0), 36.0, 36.0, (1.0, 0.28, 0.3, 0.95))
+            draw_tex_static(f_tex_ring, ("sub", fcx, 17.0), ("sub", fcy, 17.0), 34.0, 34.0, (0.02, 0.03, 0.05, 0.98))
+            draw_tex_static(f_tex_ring_thin, ("sub", fcx, 17.0), ("sub", fcy, 17.0), 34.0, 34.0, (1.0, 1.0, 1.0, 0.35))
             g.ldloc(L["sk_cd"]); g.ldc_i4(0); g.branch("Ble", p + "_nocd")
             draw_tex_static(f_tex_disc, ("sub", fcx, 15.0), ("sub", fcy, 15.0), 30.0, 30.0, (0.02, 0.03, 0.05, 0.78))
-            g.ldloc(L["sk_cd"]); g.ldc_i4(100); g.emit("Clt"); g.branch("Brfalse", p + "_cd_i2s")
+            g.ldloc(L["sk_cd"]); g.ldc_i4(200); g.emit("Clt"); g.branch("Brfalse", p + "_cd_i2s")
             g.emit("Ldsfld", f_cd_strs); g.ldloc(L["sk_cd"]); g.emit("Ldelem_Ref"); g.stloc(L["lblname"])
             g.branch("Br", p + "_cd_str")
             g.label(p + "_cd_i2s")
@@ -2377,7 +2437,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     s_label(132, 400, 74, 18, "Icon Tròn", L["st_smallb"], C_TXT2)
     s_tex(201, 402, 14, 14, f_tex_disc, C_LEDG)
     s_tex(204, 405, 8, 8, f_tex_disc, C_LED)
-    s_label(132, 419, 80, 14, "Viền đỏ", L["st_masters"], C_ORG)
+    s_label(132, 419, 80, 14, "Viền mảnh", L["st_masters"], C_ORG)
     g.branch("Br", "mini_ic_done")
     g.label("mini_ic_off")
     s_tex(122, 396, 100, 46, f_tex_mini_off)

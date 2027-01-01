@@ -537,6 +537,116 @@ def add_cd_bridge_hook(dst: ic.IFixBinary) -> None:
           "(live_skin=" + str(live_skin) + ", cd_sync=" + str(cd_sync) + ", full_skin=" + str(use_full_skin) + ")")
 
 
+def add_enemy_cd_sync_hook(dst: ic.IFixBinary) -> None:
+    """Hook LHeroWrapper.BuildComSyncData(FrameDataSource) to push enemy skill CDs to View.SkillSlot.
+
+    Preserves 100% of original BuildComSyncData:
+      1. this.<>iFixBaseProxy_BuildComSyncData(OutStatus)  (LObjWrapper.BuildComSyncData)
+      2. this.FillActorData(OutStatus)                     (LHeroWrapper.FillActorData)
+    Then, throttled every 4 logic frames (~3.75Hz), for non-host heroes only, calls
+    Logic.SkillSlot.RefreshToClient() on slots 1..6 (when InitSkillObj != null).
+    RefreshToClient() has built-in diffing via FillSkillInfoNtf/CompareWith(lastSyncData)
+    and releases the pooled notify if unchanged. On View side, SkillSlot.Handle copies
+    curSkillCD into _skillInfoData and returns immediately for non-host actors.
+    """
+    from koi_vm import Asm
+
+    IN = "System.Int32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"
+    UI = "System.UInt32, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089"
+    LHW = "NucleusDrive.Logic.LHeroWrapper, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    LAC = "NucleusDrive.Logic.LActorComponent, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    LBPO = "NucleusDrive.Logic.LBattlePooledClassObject, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    LBL = "NucleusDrive.Logic.LBattleLogic, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    LAR = "NucleusDrive.Logic.LActorRoot, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    AMETA = "ActorMeta, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    LSC = "NucleusDrive.Logic.LSkillComponent, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    LSS = "NucleusDrive.Logic.SkillSlot, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+    FDS = "NucleusDrive.Share.FrameDataSource, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+
+    t_uint = kh.ensure_type(dst, UI)
+    t_lhw = kh.ensure_type(dst, LHW)
+    t_lac = kh.ensure_type(dst, LAC)
+    t_lbpo = kh.ensure_type(dst, LBPO)
+    t_lbl = kh.ensure_type(dst, LBL)
+    t_lar = kh.ensure_type(dst, LAR)
+    t_ameta = kh.ensure_type(dst, AMETA)
+    t_lsc = kh.ensure_type(dst, LSC)
+    t_lss = kh.ensure_type(dst, LSS)
+    t_fds = kh.ensure_type(dst, FDS)
+
+    def em(decl: int, name: str, params: list[int]) -> int:
+        for i, dm in enumerate(dst.extern_methods):
+            if not dm.is_generic and dm.decl_type == decl and dm.name == name and list(dm.params) == params:
+                return i
+        dst.extern_methods.append(ic.ExternMethodSig(False, decl, name, [], list(params)))
+        return len(dst.extern_methods) - 1
+
+    def fld(decl: int, name: str) -> int:
+        for i, df in enumerate(dst.fields):
+            if not df.is_new and df.decl_type == decl and df.name == name:
+                return i
+        dst.fields.append(ic.FieldDef(False, decl, name))
+        return len(dst.fields) - 1
+
+    m_proxy_build = em(t_lhw, "<>iFixBaseProxy_BuildComSyncData", [t_fds])
+    m_fill_actor = em(t_lhw, "FillActorData", [t_fds])
+    m_get_bl = em(t_lbpo, "get_battleLogic", [])
+    m_cur_frame = em(t_lbl, "get_CurFrameNum", [])
+    m_is_host = em(t_lbl, "IsHostPlayer", [t_uint])
+    m_refresh = em(t_lss, "RefreshToClient", [])
+
+    f_lac_actor = fld(t_lac, "actor")
+    f_lar_meta = fld(t_lar, "TheActorMeta")
+    f_meta_pid = fld(t_ameta, "PlayerId")
+    f_lar_skctrl = fld(t_lar, "SkillControl")
+    f_lsc_arr = fld(t_lsc, "SkillSlotArray")
+    f_lss_initobj = fld(t_lss, "InitSkillObj")
+
+    # locals: 0=this, 1=OutStatus, 2=bl, 3=actor, 4=skc, 5=ska, 6=sklen, 7=slot
+    a = Asm(dst, locals_count=8, max_stack=6)
+    a.ldarg(0); a.stloc(0)
+    a.ldarg(1); a.stloc(1)
+
+    # 1) Exact original LHeroWrapper.BuildComSyncData(FrameDataSource) body
+    a.ldloc(0); a.ldloc(1); a.call(m_proxy_build, 2)
+    a.ldloc(0); a.ldloc(1); a.call(m_fill_actor, 2)
+
+    # 2) Throttle to every 4th logic frame (~3.75Hz) using battleLogic.CurFrameNum
+    a.ldloc(0); a.call(m_get_bl, 1); a.stloc(2)
+    a.ldloc(2); a.branch("Brfalse", "done")
+    a.ldloc(2); a.call(m_cur_frame, 1); a.ldc_i4(3); a.emit("And")
+    a.branch("Brtrue", "done")
+
+    # 3) Skip HostPlayer (host already syncs SkillSlot via BuildHostSyncData)
+    a.ldloc(0); a.emit("Ldfld", f_lac_actor); a.stloc(3)
+    a.ldloc(3); a.branch("Brfalse", "done")
+    a.ldloc(2)
+    a.ldloc(3); a.emit("Ldflda", f_lar_meta); a.emit("Ldfld", f_meta_pid)
+    a.call(m_is_host, 2)
+    a.branch("Brtrue", "done")
+
+    # 4) Sync enemy SkillSlots 1..6 (S1, S2, S3, extra, Summoner) to View via built-in diffed notify
+    a.ldloc(3); a.emit("Ldfld", f_lar_skctrl); a.stloc(4)
+    a.ldloc(4); a.branch("Brfalse", "done")
+    a.ldloc(4); a.emit("Ldfld", f_lsc_arr); a.stloc(5)
+    a.ldloc(5); a.branch("Brfalse", "done")
+    a.ldloc(5); a.emit("Ldlen"); a.emit("Conv_I4"); a.stloc(6)
+
+    for sidx in (1, 2, 3, 4, 5, 6):
+        a.ldloc(6); a.ldc_i4(sidx + 1); a.emit("Clt"); a.branch("Brtrue", f"s{sidx}_skip")
+        a.ldloc(5); a.ldc_i4(sidx); a.emit("Ldelem_Ref"); a.stloc(7)
+        a.ldloc(7); a.branch("Brfalse", f"s{sidx}_skip")
+        a.ldloc(7); a.emit("Ldfld", f_lss_initobj); a.branch("Brfalse", f"s{sidx}_skip")
+        a.ldloc(7); a.call(m_refresh, 1)
+        a.label(f"s{sidx}_skip")
+
+    a.label("done")
+    a.emit("Ret", 0)
+    mid = a.add_method()
+    dst.fix_infos.append(ic.FixInfo(ic.ExternMethodSig(False, t_lhw, "BuildComSyncData", [], [t_fds]), mid))
+    print("  + enemy_cd_sync LHeroWrapper.BuildComSyncData(FrameDataSource) -> vm", mid)
+
+
 def main() -> int:
     tag = sys.argv[1] if len(sys.argv) > 1 else "skin8"
     dst = ic.parse(PLAIN.read_bytes())
@@ -575,8 +685,10 @@ def main() -> int:
         ported.append((tname + "." + mname, len(mdef.insns), len(mdef.ehs)))
 
     add_test_hook2(dst)
-    # Only hook LGameActorMgr.PostUpdateFrame when explicitly requested via KOI_CD_BRIDGE=1.
-    # Hooking PostUpdateFrame (lockstep in Project.Plugins_d) breaks skill upgrade (+), HP bar, and movement.
+    # Sync enemy skill CDs (S1/S2/S3/Summoner) safely via LHeroWrapper.BuildComSyncData(FrameDataSource)
+    # without touching LGameActorMgr.PostUpdateFrame (which breaks lockstep/HP/movement).
+    if os.environ.get("KOI_NO_CD", "") != "1":
+        add_enemy_cd_sync_hook(dst)
     for _k in ("koi_cd_v1", "koi_skin_", "koi_apply"):
         if _k not in dst.intern_strings:
             dst.intern_strings.append(_k)

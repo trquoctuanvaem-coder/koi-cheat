@@ -36,7 +36,9 @@ INJECTED_HOOKS: dict[str, list[tuple[str, str]]] = {
         ("Assets.Scripts.GameSystem.HeroSelectNormalWindow", "OnClickSelectHeroSkin"),
         ("Assets.Scripts.GameSystem.HeroSelectBanPickWindow", "HeroSelect_OnSkinSelect"),
     ],
-    "HeroSkin_2": [],
+    "HeroSkin_2": [
+        ("NucleusDrive.Logic.LHeroWrapper", "BuildComSyncData"),
+    ],
 }
 
 # Stack effect categories matching IFix.Core.VirtualMachine.Execute.
@@ -109,6 +111,12 @@ _VOID_EXTERNS: dict[str, set[str]] = {
     "Assets.Scripts.GameSystem.HeroSelectBanPickWindow": {"RefreshCenter"},
     "NucleusDrive.Logic.LGameActorMgr": {
         "<>iFixBaseProxy_PostUpdateFrame", "GMChangeHero",
+    },
+    "NucleusDrive.Logic.LHeroWrapper": {
+        "<>iFixBaseProxy_BuildComSyncData", "FillActorData",
+    },
+    "NucleusDrive.Logic.SkillSlot": {
+        "RefreshToClient",
     },
     "System.Array": {"Clear", "Copy", "Sort", "Reverse"},
     "System.Collections.IEnumerator": {"Reset"},
@@ -503,17 +511,39 @@ class IFixPackageVerifyTests(unittest.TestCase):
             self.assertTrue(key in s2, f"{key!r} missing from HeroSkin_2 intern_strings")
 
         # LGameActorMgr.PostUpdateFrame MUST NOT be hooked (breaks lockstep/skill+/HP/movement);
-        # instead verify ActorServerDataProvider.ConvertServerHeroInfo & PlayerBase.IsAtMyTeam are hooked.
+        # instead verify ActorServerDataProvider.ConvertServerHeroInfo, PlayerBase.IsAtMyTeam,
+        # and LHeroWrapper.BuildComSyncData (enemy skill CD sync) are hooked.
         b2_fixed = {(b2.extern_types[fi.sig.decl_type].split(",")[0].split(".")[-1], fi.sig.name) for fi in b2.fix_infos}
         self.assertNotIn(("LGameActorMgr", "PostUpdateFrame"), b2_fixed, "PostUpdateFrame must not be hooked in HeroSkin_2")
         self.assertIn(("ActorServerDataProvider", "ConvertServerHeroInfo"), b2_fixed)
         self.assertIn(("PlayerBase", "IsAtMyTeam"), b2_fixed)
+        self.assertIn(("LHeroWrapper", "BuildComSyncData"), b2_fixed)
+        b2_cd_mid = _find_fix_method_id(b2, "NucleusDrive.Logic.LHeroWrapper", "BuildComSyncData")
+        b2_cd_calls = _called_extern_sigs(b2, b2_cd_mid, self.opcodes)
+        self.assertTrue(
+            any(c[1] == "NucleusDrive.Logic.LHeroWrapper" and c[2] == "<>iFixBaseProxy_BuildComSyncData" for c in b2_cd_calls),
+            "BuildComSyncData hook must call <>iFixBaseProxy_BuildComSyncData",
+        )
+        self.assertTrue(
+            any(c[1] == "NucleusDrive.Logic.LHeroWrapper" and c[2] == "FillActorData" for c in b2_cd_calls),
+            "BuildComSyncData hook must preserve FillActorData",
+        )
+        self.assertTrue(
+            any(c[1] == "NucleusDrive.Logic.SkillSlot" and c[2] == "RefreshToClient" for c in b2_cd_calls),
+            "BuildComSyncData hook must call Logic.SkillSlot.RefreshToClient for enemy CD sync",
+        )
 
-        # UnityEngine.Object.op_Implicit & real minimap projection actively called in LogConsole.OnGUI
+        # UnityEngine.Object.op_Implicit, HeroWrapperData CD getters & real minimap projection in LogConsole.OnGUI
         ongui_mid = _find_fix_method_id(b1, "com.tencent.pandora.LogConsole", "OnGUI")
         ongui_calls = _called_extern_sigs(b1, ongui_mid, self.opcodes)
         op_impl_calls = [c for c in ongui_calls if c[1] == "UnityEngine.Object" and c[2] == "op_Implicit"]
         self.assertGreater(len(op_impl_calls), 0, "UnityEngine.Object.op_Implicit not called in LogConsole.OnGUI")
+        hw_calls = [c for c in ongui_calls if c[1] == "Kyrios.Actor.HeroWrapperData"]
+        self.assertTrue(
+            any(c[2] == "get_SkillSlot3CD" for c in hw_calls)
+            and any(c[2] == "get_SkillSlot5CD" for c in hw_calls),
+            f"HeroWrapperData CD getters missing in LogConsole.OnGUI: {hw_calls}",
+        )
         mm_calls = [
             c for c in ongui_calls
             if c[1] == "Assets.Scripts.GameSystem.MiniMapSysUT"
