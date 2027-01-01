@@ -118,6 +118,12 @@ _VOID_EXTERNS: dict[str, set[str]] = {
     "NucleusDrive.Logic.SkillSlot": {
         "RefreshToClient",
     },
+    "Assets.Scripts.GameLogic.SkillComponent": {
+        "RequestUseSkillSlot",
+    },
+    "Assets.Scripts.GameSystem.CBattleEquipSystem": {
+        "SendSellEquipFrameCommand", "SendBuyEquipFrameCommand",
+    },
     "System.Array": {"Clear", "Copy", "Sort", "Reverse"},
     "System.Collections.IEnumerator": {"Reset"},
     "System.IDisposable": {"Dispose"},
@@ -503,7 +509,7 @@ class IFixPackageVerifyTests(unittest.TestCase):
         for key in (
             "koi_skin_", "koi_o_box", "koi_o_icon", "koi_apply", "koi_cfg_v8", "koi_cfg_v9",
             "koi_o_line", "koi_o_jtmr", "koi_o_gult", "koi_o_recall", "koi_o_equip",
-            "koi_o_tower", "koi_esp_scale", "koi_esp_theme",
+            "koi_o_tower", "koi_esp_scale", "koi_esp_theme", "koi_o_smite", "koi_o_qswap",
         ):
             self.assertTrue(key in s1, f"{key!r} missing from HeroSkin_1 intern_strings")
         for key in ("koi_o_m_hp",):

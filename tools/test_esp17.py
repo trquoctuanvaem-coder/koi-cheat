@@ -76,6 +76,11 @@ BOOL = f"System.Boolean, {MSC}"
 UINT16 = f"System.UInt16, {MSC}"
 UINT32 = f"System.UInt32, {MSC}"
 EQUIPLINK = f"Kyrios.Actor.VEquipLinkerComponent, {P}"
+BATTLESYS = f"Assets.Scripts.GameSystem.CBattleSystem, {P}"
+SINGLETON_BATTLE = f"Singleton`1[[{BATTLESYS}]], CoreLib, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"
+BEQUIPSYS = f"Assets.Scripts.GameSystem.CBattleEquipSystem, {P}"
+STEQUIP = "stEquipInfo, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
+SKILLSLOTTYPE = "SkillSlotType, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
 SPRITE = f"UnityEngine.Sprite, {CORE}"
 TRANSFORM = f"UnityEngine.Transform, {CORE}"
 CUI = f"Assets.Scripts.UI.CUIUtility, {P}"
@@ -153,6 +158,11 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     t_uint16 = kh.ensure_type(b, UINT16)
     t_uint = kh.ensure_type(b, UINT32)
     t_eqlink = kh.ensure_type(b, EQUIPLINK)
+    t_bsys = kh.ensure_type(b, BATTLESYS)
+    t_sbsys = kh.ensure_type(b, SINGLETON_BATTLE)
+    t_beqsys = kh.ensure_type(b, BEQUIPSYS)
+    t_steq = kh.ensure_type(b, STEQUIP)
+    t_skslottype = kh.ensure_type(b, SKILLSLOTTYPE)
     t_sprite = kh.ensure_type(b, SPRITE)
     t_cui = kh.ensure_type(b, CUI)
     t_hub = kh.ensure_type(b, HUB)
@@ -274,6 +284,15 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     m_b64 = add_em(b, t_convert, "FromBase64String", [t_str])
     m_loadimg = add_em(b, t_imgconv, "LoadImage", [t_tex2d, t_byte_arr])
     m_eq_amt = add_em(b, t_eqlink, "GetEquipAmount", [t_uint16])
+    m_eq_info = add_em(b, t_eqlink, "GetEquipInfo", [t_int])
+    m_vlc_lvl = add_em(b, t_vlc, "get_actorSoulLevel", [])
+    m_sk_req = add_em(b, t_skcomp, "RequestUseSkillSlot", [t_skslottype])
+    m_sbsys_has = add_em(b, t_sbsys, "HasInstance", [])
+    m_sbsys_get = add_em(b, t_sbsys, "GetInstance", [])
+    m_bsys_eq = add_em(b, t_bsys, "get_TheBattleEquipSystem", [])
+    m_beq_host = add_em(b, t_beqsys, "get_HostEquipComp", [])
+    m_beq_sell = add_em(b, t_beqsys, "SendSellEquipFrameCommand", [t_int])
+    m_beq_buy = add_em(b, t_beqsys, "SendBuyEquipFrameCommand", [t_uint16, t_bool])
 
     # --- instance fields ---
     f_v2x = len(b.fields); b.fields.append(ic.FieldDef(False, t_vec2, "x"))
@@ -292,6 +311,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     f_sk_curslot = len(b.fields); b.fields.append(ic.FieldDef(False, t_skcomp, "curSkilSlot"))
     f_slot_type = len(b.fields); b.fields.append(ic.FieldDef(False, t_skslot, "SlotType"))
     f_am_towers = len(b.fields); b.fields.append(ic.FieldDef(False, t_am, "TowerActors"))
+    f_steq_id = len(b.fields); b.fields.append(ic.FieldDef(False, t_steq, "m_equipID"))
     f_rx = len(b.fields); b.fields.append(ic.FieldDef(False, t_rect, "m_XMin"))
     f_ry = len(b.fields); b.fields.append(ic.FieldDef(False, t_rect, "m_YMin"))
     f_rw = len(b.fields); b.fields.append(ic.FieldDef(False, t_rect, "m_Width"))
@@ -351,10 +371,14 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
                 "onovis", "ohp", "odist", "oring", "owarn", "osum", "ocd",
                 "ommm", "omnovis", "omdist", "omboss",
                 "oline", "ojtmr", "ogult", "orecall", "oequip", "otower",
-                "oesp_sc", "oesp_th"):
+                "oesp_sc", "oesp_th", "osmite", "oqswap"):
         f_cfg[loc] = add_static(f"koi_s_cfg_{loc}", t_int)
     f_cam_zoom = add_static("koi_s_cam_zoom", t_single)
     f_has_host = add_static("koi_s_has_host", t_int)
+    f_host_actor = add_static("koi_s_host_actor", t_al)
+    f_host_lvl = add_static("koi_s_host_lvl", t_int)
+    f_smite_cd = add_static("koi_s_smite_cd", t_single)
+    f_swap_cd = add_static("koi_s_swap_cd", t_single)
     f_hx = add_static("koi_s_hx", t_single)
     f_hy = add_static("koi_s_hy", t_single)
     f_hz = add_static("koi_s_hz", t_single)
@@ -721,7 +745,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     for k, v in (
         ("koi_o_line", 1), ("koi_o_jtmr", 1), ("koi_o_gult", 1),
         ("koi_o_recall", 1), ("koi_o_equip", 1), ("koi_o_tower", 1),
-        ("koi_esp_scale", 1), ("koi_esp_theme", 0), ("koi_cfg_v9", 1),
+        ("koi_esp_scale", 1), ("koi_esp_theme", 0), ("koi_o_smite", 0),
+        ("koi_o_qswap", 1), ("koi_cfg_v9", 1),
     ):
         a.ldstr(k)
         a.ldc_i4(v)
@@ -753,6 +778,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         "onovis", "ohp", "odist", "oring", "owarn", "osum", "ocd",
         "ommm", "omnovis", "omdist", "omboss",
         "oline", "ojtmr", "ogult", "orecall", "oequip", "otower", "oesp_sc", "oesp_th",
+        "osmite", "oqswap", "steq", "eqsys", "smite_dmg", "swap_slot", "swap_next",
         "hsx", "hsy", "eqc", "eqm", "rc_rem", "jt_dur", "jt_idx", "esc_f",
         "cam_zoom", "zoom_str", "dist_f", "hpos", "wx", "wy",
         "ui_s", "hud_s", "mmy", "vx", "vy", "tc", "now", "skc", "ska", "sks", "sklen",
@@ -789,6 +815,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         ("koi_o_gult", "ogult"), ("koi_o_recall", "orecall"),
         ("koi_o_equip", "oequip"), ("koi_o_tower", "otower"),
         ("koi_esp_scale", "oesp_sc"), ("koi_esp_theme", "oesp_th"),
+        ("koi_o_smite", "osmite"), ("koi_o_qswap", "oqswap"),
     )
 
     def getint(key: str, dflt: int) -> None:
@@ -804,7 +831,11 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.stloc(L["etype"])
     g.ldloc(L["etype"]); g.ldc_i4(7); g.emit("Ceq"); g.branch("Brtrue", "ongui_go")
     g.emit("Ldsfld", f_init); g.branch("Brfalse", "ongui_ret")
-    g.emit("Ldsfld", f_cfg["omenu"]); g.branch("Brfalse", "ongui_ret")
+    g.emit("Ldsfld", f_cfg["omenu"]); g.branch("Brtrue", "ongui_ev_ok")
+    g.emit("Ldsfld", f_cfg["oqswap"]); g.branch("Brfalse", "ongui_ret")
+    g.ldloc(L["etype"]); g.branch("Brfalse", "ongui_go")
+    g.branch("Br", "ongui_ret")
+    g.label("ongui_ev_ok")
     g.ldloc(L["etype"]); g.branch("Brfalse", "ongui_go")
     g.ldloc(L["etype"]); g.ldc_i4(1); g.emit("Ceq"); g.branch("Brtrue", "ongui_go")
     g.ldloc(L["etype"]); g.ldc_i4(3); g.emit("Ceq"); g.branch("Brfalse", "ongui_ret")
@@ -1355,6 +1386,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     rect_toggle(473, 267, 674, 307, "koi_o_gult", "ogult", "t3_q3")
     rect_toggle(262, 316, 463, 356, "koi_o_tower", "otower", "t3_q4")
     rect_toggle(473, 316, 674, 356, "koi_o_line", "oline", "t3_q5")
+    rect_toggle(262, 365, 463, 405, "koi_o_smite", "osmite", "t3_q6")
+    rect_toggle(473, 365, 674, 405, "koi_o_qswap", "oqswap", "t3_q7")
     g.branch("Br", "rows_done")
     g.label("c_not_tab3")
 
@@ -1372,6 +1405,55 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
     g.label("rows_done")
     g.label("click_done")
+
+    # ---- Floating nut Ban Doi Do nhanh (MouseDown khi oqswap == 1) ----
+    g.ldloc(L["oqswap"]); g.branch("Brfalse", "qswap_clk_done")
+    g.ldloc(L["etype"]); g.branch("Brtrue", "qswap_clk_done")
+    g.ldloc(L["evt"]); g.call(m_evt_mousepos, 1); g.stloc(L["mpos"])
+    g.ldloc(L["mpos"]); g.emit("Ldfld", f_v2x); g.stloc(L["wx"])
+    g.ldloc(L["mpos"]); g.emit("Ldfld", f_v2y); g.stloc(L["wy"])
+    g.ldloc(L["wx"]); g.ldloc(L["sw"]); g.emit("Conv_R4"); g.ldc_r4(122.0); g.emit("Sub"); g.emit("Clt"); g.branch("Brtrue", "qswap_clk_done")
+    g.ldloc(L["wx"]); g.ldloc(L["sw"]); g.emit("Conv_R4"); g.ldc_r4(8.0); g.emit("Sub"); g.emit("Cgt"); g.branch("Brtrue", "qswap_clk_done")
+    g.ldloc(L["sh"]); g.emit("Conv_R4"); g.ldc_r4(0.42); g.emit("Mul"); g.stloc(L["tmpf"])
+    g.ldloc(L["wy"]); g.ldloc(L["tmpf"]); g.emit("Clt"); g.branch("Brtrue", "qswap_clk_done")
+    g.ldloc(L["wy"]); g.ldloc(L["tmpf"]); g.ldc_r4(32.0); g.emit("Add"); g.emit("Cgt"); g.branch("Brtrue", "qswap_clk_done")
+    g.ldloc(L["evt"]); g.call(m_evt_use, 1)
+    g.ldloc(L["now"]); g.emit("Ldsfld", f_swap_cd); g.emit("Clt"); g.branch("Brtrue", "qswap_clk_done")
+    g.ldloc(L["now"]); g.ldc_r4(0.35); g.emit("Add"); g.emit("Stsfld", f_swap_cd)
+    g.call(m_sbsys_has, 0); g.branch("Brfalse", "qswap_clk_done")
+    g.call(m_sbsys_get, 0); g.stloc(L["sk_obj"])
+    g.ldloc(L["sk_obj"]); g.branch("Brfalse", "qswap_clk_done")
+    g.ldloc(L["sk_obj"]); g.call(m_bsys_eq, 1); g.stloc(L["eqsys"])
+    g.ldloc(L["eqsys"]); g.branch("Brfalse", "qswap_clk_done")
+    g.ldloc(L["eqsys"]); g.call(m_beq_host, 1); g.stloc(L["eqc"])
+    g.ldloc(L["eqc"]); g.branch("Brfalse", "qswap_clk_done")
+    g.ldc_i4(-1); g.stloc(L["swap_slot"])
+    g.ldc_i4(1337); g.stloc(L["swap_next"])
+    g.ldc_i4(0); g.stloc(L["tmp"])
+    g.label("qsw_loop")
+    g.ldloc(L["tmp"]); g.ldc_i4(6); g.emit("Clt"); g.branch("Brfalse", "qsw_exec")
+    g.ldloc(L["eqc"]); g.ldloc(L["tmp"]); g.call(m_eq_info, 2); g.stloc(L["steq"])
+    g.ldloc(L["steq"]); g.emit("Ldfld", f_steq_id); g.stloc(L["sk_id"])
+    for cur_eids, nxt_eid, lbl_p in (
+        ((1337, 13370), 1242, "ghm"),
+        ((1242, 12420, 1422), 1127, "bs"),
+        ((1127, 11270, 11271), 1338, "ldm"),
+        ((1338,), 1337, "tnt"),
+    ):
+        for ceid in cur_eids:
+            g.ldloc(L["sk_id"]); g.ldc_i4(ceid); g.emit("Ceq"); g.branch("Brfalse", f"qsw_{lbl_p}_{ceid}")
+            g.ldloc(L["tmp"]); g.stloc(L["swap_slot"])
+            g.ldc_i4(nxt_eid); g.stloc(L["swap_next"])
+            g.branch("Br", "qsw_exec")
+            g.label(f"qsw_{lbl_p}_{ceid}")
+    g.ldloc(L["tmp"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["tmp"])
+    g.branch("Br", "qsw_loop")
+    g.label("qsw_exec")
+    g.ldloc(L["swap_slot"]); g.ldc_i4(0); g.emit("Clt"); g.branch("Brtrue", "qsw_buy_only")
+    g.ldloc(L["eqsys"]); g.ldloc(L["swap_slot"]); g.call(m_beq_sell, 2)
+    g.label("qsw_buy_only")
+    g.ldloc(L["eqsys"]); g.ldloc(L["swap_next"]); g.ldc_i4(1); g.call(m_beq_buy, 3)
+    g.label("qswap_clk_done")
 
     # ---- chi ve o Repaint (etype == 7) ----
     g.ldloc(L["etype"])
@@ -1518,6 +1600,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["ommm"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["ojtmr"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["otower"]); g.branch("Brtrue", "esp_need_am")
+    g.ldloc(L["osmite"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["omenu"]); g.branch("Brfalse", "esp_done")
     g.ldloc(L["tab"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brfalse", "esp_done")
     g.label("esp_need_am")
@@ -1711,6 +1794,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["cam_ok"]); g.branch("Brfalse", "hero_end")
         g.ldc_i4(0); g.stloc(L["cd_cnt"])
         g.ldc_i4(0); g.emit("Stsfld", f_has_host)
+        g.emit("Ldnull"); g.emit("Stsfld", f_host_actor)
+        g.ldc_i4(1); g.emit("Stsfld", f_host_lvl)
 
         g.ldloc(L["am"]); g.call(m_am_heros, 1); g.stloc(L["list"])
         g.ldloc(L["list"]); g.branch("Brfalse", "hero_end")
@@ -1742,6 +1827,13 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["hpos"]); g.emit("Ldfld", f_v3y); g.emit("Stsfld", f_hy)
         g.ldloc(L["hpos"]); g.emit("Ldfld", f_v3z); g.emit("Stsfld", f_hz)
         g.ldc_i4(1); g.emit("Stsfld", f_has_host)
+        g.ldloc(L["actor"]); g.emit("Stsfld", f_host_actor)
+        g.ldloc(L["actor"]); g.emit("Ldfld", f_vc); g.stloc(L["vc"])
+        g.ldloc(L["vc"]); g.branch("Brfalse", "hlvl_done")
+        g.ldloc(L["vc"]); g.call(m_vlc_lvl, 1); g.stloc(L["tmp"])
+        g.ldloc(L["tmp"]); g.ldc_i4(1); g.emit("Clt"); g.branch("Brtrue", "hlvl_done")
+        g.ldloc(L["tmp"]); g.emit("Stsfld", f_host_lvl)
+        g.label("hlvl_done")
         g.ldloc(L["actor"]); g.call(m_al_cfg, 1); g.stloc(L["cfg"])
         g.ldloc(L["cfg"]); g.ldc_i4(0); g.branch("Ble", "hero_loop")
         g.ldloc(L["cfg"]); g.emit("Ldsfld", f_cur_hero); g.emit("Ceq"); g.branch("Brtrue", "hero_loop")
@@ -2445,6 +2537,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["omon"]); g.branch("Brtrue", "mon_start")
         g.ldloc(L["ommm"]); g.branch("Brtrue", "mon_start")
         g.ldloc(L["ojtmr"]); g.branch("Brtrue", "mon_start")
+        g.ldloc(L["osmite"]); g.branch("Brtrue", "mon_start")
         g.ldloc(L["omenu"]); g.branch("Brfalse", "mon_end")
         g.ldloc(L["tab"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brfalse", "mon_end")
         g.label("mon_start")
@@ -2536,6 +2629,33 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
             g.branch("Br", "mon_jt_rec_done")
             g.label(f"jta_n{ji}")
         g.label("mon_jt_rec_done")
+
+        # ---- Auto Trung Tri (osmite): Buff/Dragon/Caesar trong 7.5m & HP <= 800 + (lvl-1)*140 ----
+        g.ldloc(L["osmite"]); g.branch("Brfalse", "mon_smite_done")
+        g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "mon_smite_done")
+        g.emit("Ldsfld", f_host_actor); g.branch("Brfalse", "mon_smite_done")
+        g.ldloc(L["now"]); g.emit("Ldsfld", f_smite_cd); g.emit("Clt"); g.branch("Brtrue", "mon_smite_done")
+        g.ldloc(L["hpt"]); g.ldc_r4(2500.0); g.emit("Clt"); g.branch("Brtrue", "mon_smite_done")
+        g.emit("Ldsfld", f_host_lvl); g.ldc_i4(1); g.emit("Sub"); g.ldc_i4(140); g.emit("Mul")
+        g.ldc_i4(800); g.emit("Add"); g.emit("Conv_R4"); g.stloc(L["smite_dmg"])
+        g.ldloc(L["hp"]); g.ldloc(L["smite_dmg"]); g.emit("Cgt"); g.branch("Brtrue", "mon_smite_done")
+        emit_actor_pos("sm")
+        g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3x); g.emit("Ldsfld", f_hx); g.emit("Sub"); g.stloc(L["tmpf"])
+        g.ldloc(L["tmpf"]); g.ldloc(L["tmpf"]); g.emit("Mul")
+        g.ldloc(L["vec3"]); g.emit("Ldfld", f_v3z); g.emit("Ldsfld", f_hz); g.emit("Sub"); g.stloc(L["tmpf"])
+        g.ldloc(L["tmpf"]); g.ldloc(L["tmpf"]); g.emit("Mul"); g.emit("Add")
+        g.ldc_r4(56.25); g.emit("Cgt"); g.branch("Brtrue", "mon_smite_done")
+        g.emit("Ldsfld", f_host_actor); g.emit("Ldfld", f_skctrl); g.stloc(L["skc"])
+        g.ldloc(L["skc"]); g.branch("Brfalse", "mon_smite_done")
+        g.ldloc(L["skc"]); g.emit("Ldfld", f_skarr); g.stloc(L["ska"])
+        g.ldloc(L["ska"]); g.branch("Brfalse", "mon_smite_done")
+        g.ldloc(L["ska"]); g.emit("Ldlen"); g.emit("Conv_I4"); g.ldc_i4(6); g.emit("Clt"); g.branch("Brtrue", "mon_smite_done")
+        g.ldloc(L["ska"]); g.ldc_i4(5); g.emit("Ldelem_Ref"); g.stloc(L["sks"])
+        g.ldloc(L["sks"]); g.branch("Brfalse", "mon_smite_done")
+        g.ldloc(L["sks"]); g.call(m_slot_ready, 1); g.branch("Brfalse", "mon_smite_done")
+        g.ldloc(L["skc"]); g.ldc_i4(5); g.call(m_sk_req, 2)
+        g.ldloc(L["now"]); g.ldc_r4(1.0); g.emit("Add"); g.emit("Stsfld", f_smite_cd)
+        g.label("mon_smite_done")
 
         # Doc lap voi L["esp"]: chi ve khi omon == 1 hoac ommm == 1
         g.ldloc(L["omon"]); g.branch("Brtrue", "mon_want_draw")
@@ -2690,6 +2810,42 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     draw_tex_static(f_tex_badge, ("sub", ("mul", ("i", L["sw"]), 0.5), 95.0), 52.0, 190.0, 24.0, (0.92, 0.22, 0.16, 0.94))
     D.label(("sub", ("mul", ("i", L["sw"]), 0.5), 95.0), 52.0, 190.0, 24.0, "⚠ TRONG TẦM TRỤ!", L["st_bold"], (1.0, 0.96, 0.86, 1.0))
     g.label("tower_done")
+
+    # ---- Ve nut noi Ban Doi Do nhanh (oqswap) ----
+    g.ldloc(L["oqswap"]); g.branch("Brfalse", "qswap_draw_done")
+    g.call(m_sbsys_has, 0); g.branch("Brfalse", "qswap_draw_done")
+    g.call(m_sbsys_get, 0); g.stloc(L["sk_obj"])
+    g.ldloc(L["sk_obj"]); g.branch("Brfalse", "qswap_draw_done")
+    g.ldloc(L["sk_obj"]); g.call(m_bsys_eq, 1); g.stloc(L["eqsys"])
+    g.ldloc(L["eqsys"]); g.branch("Brfalse", "qswap_draw_done")
+    g.ldloc(L["eqsys"]); g.call(m_beq_host, 1); g.stloc(L["eqc"])
+    g.ldloc(L["eqc"]); g.branch("Brfalse", "qswap_draw_done")
+    g.ldstr("Đổi: GHM"); g.stloc(L["lblname"])
+    g.ldc_i4(0); g.stloc(L["tmp"])
+    g.label("qsw_lbl_loop")
+    g.ldloc(L["tmp"]); g.ldc_i4(6); g.emit("Clt"); g.branch("Brfalse", "qsw_lbl_draw")
+    g.ldloc(L["eqc"]); g.ldloc(L["tmp"]); g.call(m_eq_info, 2); g.stloc(L["steq"])
+    g.ldloc(L["steq"]); g.emit("Ldfld", f_steq_id); g.stloc(L["sk_id"])
+    for cur_eids, nxt_txt, lbl_p in (
+        ((1337, 13370), "Đổi: BS", "lghm"),
+        ((1242, 12420, 1422), "Đổi: LĐM", "lbs"),
+        ((1127, 11270, 11271), "Đổi: TNT", "lldm"),
+        ((1338,), "Đổi: GHM", "ltnt"),
+    ):
+        for ceid in cur_eids:
+            g.ldloc(L["sk_id"]); g.ldc_i4(ceid); g.emit("Ceq"); g.branch("Brfalse", f"qsw_{lbl_p}_{ceid}")
+            g.ldstr(nxt_txt); g.stloc(L["lblname"])
+            g.branch("Br", "qsw_lbl_draw")
+            g.label(f"qsw_{lbl_p}_{ceid}")
+    g.ldloc(L["tmp"]); g.ldc_i4(1); g.emit("Add"); g.stloc(L["tmp"])
+    g.branch("Br", "qsw_lbl_loop")
+    g.label("qsw_lbl_draw")
+    bx_qs = ("sub", ("i", L["sw"]), 118.0)
+    by_qs = ("mul", ("i", L["sh"]), 0.42)
+    draw_tex_static(f_tex_badge, bx_qs, by_qs, 108.0, 30.0, (0.08, 0.11, 0.18, 0.92))
+    D.frame(bx_qs, by_qs, 108.0, 30.0, 1.2, (1.0, 0.78, 0.36, 0.92))
+    D.label_var(bx_qs, by_qs, 108.0, 30.0, L["lblname"], L["st_bold"], (1.0, 0.92, 0.72, 1.0))
+    g.label("qswap_draw_done")
 
     g.label("esp_done")
 
@@ -3137,6 +3293,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     emit_sw_row("t3q3", 473, 267, 201, "ogult", "Cảnh báo Ulti")
     emit_sw_row("t3q4", 262, 316, 201, "otower", "Tầm trụ địch")
     emit_sw_row("t3q5", 473, 316, 201, "oline", "Đường kẻ gank")
+    emit_sw_row("t3q6", 262, 365, 201, "osmite", "Auto Trừng trị")
+    emit_sw_row("t3q7", 473, 365, 201, "oqswap", "Bán đổi đồ")
 
     s_tex(702, 66, 198, 390, f_tex_right)
     s_label(714, 78, 150, 22, "Tính năng mới", L["st_colhdr"], C_TXT)
