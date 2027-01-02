@@ -78,6 +78,8 @@ UINT32 = f"System.UInt32, {MSC}"
 EQUIPLINK = f"Kyrios.Actor.VEquipLinkerComponent, {P}"
 BATTLESYS = f"Assets.Scripts.GameSystem.CBattleSystem, {P}"
 SINGLETON_BATTLE = f"Singleton`1[[{BATTLESYS}]], CoreLib, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"
+BLOGIC = f"Assets.Scripts.GameLogic.BattleLogic, {P}"
+SINGLETON_BLOGIC = f"Singleton`1[[{BLOGIC}]], CoreLib, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null"
 BEQUIPSYS = f"Assets.Scripts.GameSystem.CBattleEquipSystem, {P}"
 CEQUIPINFO = "ResData.CEquipInfo, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
 STEQUIP = "stEquipInfo, Project.Plugins_d, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null"
@@ -183,6 +185,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     t_imgconv = kh.ensure_type(b, IMGCONV)
     t_convert = kh.ensure_type(b, CONVERT)
     t_byte_arr = kh.ensure_type(b, BYTE_ARR)
+    t_blogic = kh.ensure_type(b, BLOGIC)
+    t_sblogic = kh.ensure_type(b, SINGLETON_BLOGIC)
 
     i_pp = next(i for i, s in enumerate(b.extern_types) if s.startswith("UnityEngine.PlayerPrefs,"))
 
@@ -291,6 +295,9 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     m_sk_req = add_em(b, t_skcomp, "RequestUseSkillSlot", [t_skslottype])
     m_sbsys_has = add_em(b, t_sbsys, "HasInstance", [])
     m_sbsys_get = add_em(b, t_sbsys, "GetInstance", [])
+    m_sbl_has = add_em(b, t_sblogic, "HasInstance", [])
+    m_sbl_get = add_em(b, t_sblogic, "GetInstance", [])
+    m_hub_show = add_em(b, t_hub, "get_IsFormShow", [])
     m_bsys_eq = add_em(b, t_bsys, "get_TheBattleEquipSystem", [])
     m_beq_host = add_em(b, t_beqsys, "get_HostEquipComp", [])
     m_beq_sell = add_em(b, t_beqsys, "SendSellEquipFrameCommand", [t_int])
@@ -298,6 +305,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     m_beq_info = add_em(b, t_beqsys, "GetEquipInfo", [t_uint16])
 
     # --- instance fields ---
+    f_bl_fighting = len(b.fields); b.fields.append(ic.FieldDef(False, t_blogic, "isFighting"))
     f_v2x = len(b.fields); b.fields.append(ic.FieldDef(False, t_vec2, "x"))
     f_v2y = len(b.fields); b.fields.append(ic.FieldDef(False, t_vec2, "y"))
     f_v3x = len(b.fields); b.fields.append(ic.FieldDef(False, t_vec3, "x"))
@@ -379,6 +387,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         f_cfg[loc] = add_static(f"koi_s_cfg_{loc}", t_int)
     f_cam_zoom = add_static("koi_s_cam_zoom", t_single)
     f_has_host = add_static("koi_s_has_host", t_int)
+    f_in_battle = add_static("koi_s_in_battle", t_int)
+    f_fight_t0 = add_static("koi_s_fight_t0", t_single)
     f_host_actor = add_static("koi_s_host_actor", t_al)
     f_host_lvl = add_static("koi_s_host_lvl", t_int)
     f_smite_cd = add_static("koi_s_smite_cd", t_single)
@@ -1418,6 +1428,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.label("click_done")
 
     # ---- Floating nut Ban Doi Do tron (MouseDown khi oqswap == 1: x in [sw-64, sw-10], y in [sh*0.42+2, sh*0.42+50]) ----
+    g.emit("Ldsfld", f_in_battle); g.branch("Brfalse", "qswap_clk_done")
     g.ldloc(L["oqswap"]); g.branch("Brfalse", "qswap_clk_done")
     g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "qswap_clk_done")
     g.ldloc(L["etype"]); g.branch("Brtrue", "qswap_clk_done")
@@ -1468,6 +1479,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.label("qswap_clk_done")
 
     # ---- Floating nut Trung Tri tron (MouseDown: x in [sw-64, sw-10], y in [sh*0.42-54, sh*0.42-6]) ----
+    g.emit("Ldsfld", f_in_battle); g.branch("Brfalse", "smite_clk_done")
     g.ldloc(L["etype"]); g.branch("Brtrue", "smite_clk_done")
     g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "smite_clk_done")
     g.ldloc(L["esp"]); g.branch("Brtrue", "sm_clk_chk")
@@ -1623,15 +1635,43 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.emit("Ldsfld", f_cat_str); g.stloc(L["p_cat"])
 
     # =====================================================================
-    # 4) ESP & MONSTER / BOSS SCAN (chay khi esp|omon|ommm hoac Tab 2 dang mo)
+    # 4) IN-MATCH BATTLE GATE & ESP / MONSTER SCAN
+    #    Chan tuyet doi trong man hinh loading (88%) va lobby:
+    #    chi chay khi BattleLogic.isFighting == true && BattleFormHub.IsFormShow == true
     # =====================================================================
     g.ldc_i4(0); g.emit("Stsfld", f_boss_cnt)
+    g.ldc_i4(0); g.emit("Stsfld", f_in_battle)
+    g.call(m_sbl_has, 0); g.branch("Brfalse", "battle_gate_off")
+    g.call(m_sbl_get, 0); g.stloc(L["sk_obj"])
+    g.ldloc(L["sk_obj"]); g.branch("Brfalse", "battle_gate_off")
+    g.ldloc(L["sk_obj"]); g.emit("Ldfld", f_bl_fighting); g.branch("Brfalse", "battle_gate_off")
+    g.call(m_hub_show, 0); g.branch("Brfalse", "battle_gate_off")
+    g.ldc_i4(1); g.emit("Stsfld", f_in_battle)
+    g.emit("Ldsfld", f_fight_t0); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brtrue", "battle_gate_on")
+    g.ldloc(L["now"]); g.emit("Stsfld", f_fight_t0)
+    g.branch("Br", "battle_gate_on")
+
+    g.label("battle_gate_off")
+    g.ldc_i4(0); g.emit("Stsfld", f_has_host)
+    g.emit("Ldnull"); g.emit("Stsfld", f_host_actor)
+    g.ldc_r4(0.0); g.emit("Stsfld", f_gult_until)
+    g.ldc_i4(0); g.emit("Stsfld", f_jtmr_cnt)
+    g.emit("Ldsfld", f_fight_t0); g.ldc_r4(0.0); g.emit("Cgt"); g.branch("Brfalse", "esp_done")
+    g.ldc_r4(0.0); g.emit("Stsfld", f_fight_t0)
+    g.emit("Ldnull"); g.emit("Stsfld", f_ghm_tex)
+    g.emit("Ldnull"); g.emit("Stsfld", f_smite_tex)
+    g.ldc_i4(0); g.emit("Stsfld", f_ghm_try)
+    g.ldc_i4(0); g.emit("Stsfld", f_smite_try)
+    g.branch("Br", "esp_done")
+
+    g.label("battle_gate_on")
     g.ldloc(L["esp"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["omon"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["ommm"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["ojtmr"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["otower"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["osmite"]); g.branch("Brtrue", "esp_need_am")
+    g.ldloc(L["oqswap"]); g.branch("Brtrue", "esp_need_am")
     g.ldloc(L["omenu"]); g.branch("Brfalse", "esp_done")
     g.ldloc(L["tab"]); g.ldc_i4(2); g.emit("Ceq"); g.branch("Brfalse", "esp_done")
     g.label("esp_need_am")
@@ -2877,6 +2917,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["p_tex"]); g.branch("Brfalse", "ghm_ic_try")
     g.ldloc(L["p_tex"]); g.call(m_obj_bool, 1); g.branch("Brtrue", "ghm_ic_ok")
     g.label("ghm_ic_try")
+    g.ldloc(L["now"]); g.emit("Ldsfld", f_fight_t0); g.emit("Sub"); g.ldc_r4(1.5); g.emit("Clt"); g.branch("Brtrue", "ghm_ic_ok")
     g.emit("Ldsfld", f_ghm_try); g.ldloc(L["frame"]); g.emit("Sub"); g.ldc_i4(0); g.emit("Clt"); g.branch("Brfalse", "ghm_ic_ok")
     g.ldloc(L["frame"]); g.ldc_i4(90); g.emit("Add"); g.emit("Stsfld", f_ghm_try)
     g.ldc_i4(1337); g.call(m_beq_info, 1); g.stloc(L["sk_obj"])
@@ -2941,6 +2982,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldloc(L["p_tex"]); g.branch("Brfalse", "sm_ic_try")
     g.ldloc(L["p_tex"]); g.call(m_obj_bool, 1); g.branch("Brtrue", "sm_ic_ok")
     g.label("sm_ic_try")
+    g.ldloc(L["now"]); g.emit("Ldsfld", f_fight_t0); g.emit("Sub"); g.ldc_r4(1.5); g.emit("Clt"); g.branch("Brtrue", "sm_ic_ok")
     g.emit("Ldsfld", f_smite_try); g.ldloc(L["frame"]); g.emit("Sub"); g.ldc_i4(0); g.emit("Clt"); g.branch("Brfalse", "sm_ic_ok")
     g.ldloc(L["frame"]); g.ldc_i4(90); g.emit("Add"); g.emit("Stsfld", f_smite_try)
     # Uu tien doc icon that tu SkillSlot[5] cua HostPlayer neu dang mang Trung Tri
