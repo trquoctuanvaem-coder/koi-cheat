@@ -1419,6 +1419,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
     # ---- Floating nut Ban Doi Do tron (MouseDown khi oqswap == 1: x in [sw-64, sw-10], y in [sh*0.42+2, sh*0.42+50]) ----
     g.ldloc(L["oqswap"]); g.branch("Brfalse", "qswap_clk_done")
+    g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "qswap_clk_done")
     g.ldloc(L["etype"]); g.branch("Brtrue", "qswap_clk_done")
     g.ldloc(L["evt"]); g.call(m_evt_mousepos, 1); g.stloc(L["mpos"])
     g.ldloc(L["mpos"]); g.emit("Ldfld", f_v2x); g.stloc(L["wx"])
@@ -1468,6 +1469,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
 
     # ---- Floating nut Trung Tri tron (MouseDown: x in [sw-64, sw-10], y in [sh*0.42-54, sh*0.42-6]) ----
     g.ldloc(L["etype"]); g.branch("Brtrue", "smite_clk_done")
+    g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "smite_clk_done")
     g.ldloc(L["esp"]); g.branch("Brtrue", "sm_clk_chk")
     g.ldloc(L["osmite"]); g.branch("Brfalse", "smite_clk_done")
     g.label("sm_clk_chk")
@@ -1643,6 +1645,8 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.ldc_i4(0); g.stloc(L["cam_ok"])
     g.ldloc(L["esp"]); g.branch("Brtrue", "need_cam_yes")
     g.ldloc(L["omon"]); g.branch("Brtrue", "need_cam_yes")
+    g.ldloc(L["osmite"]); g.branch("Brtrue", "need_cam_yes")
+    g.ldloc(L["oqswap"]); g.branch("Brtrue", "need_cam_yes")
     g.ldloc(L["otower"]); g.branch("Brfalse", "need_cam_done")
     g.label("need_cam_yes")
     g.emit("Ldsfld", f_cam); g.stloc(L["cam"])
@@ -1825,9 +1829,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
         g.ldloc(L["osmite"]); g.branch("Brtrue", "hero_go")
         g.ldloc(L["odist"]); g.branch("Brfalse", "hero_end")
         g.label("hero_go")
-        g.ldloc(L["esp"]); g.branch("Brfalse", "hero_scan_only")
         g.ldloc(L["cam_ok"]); g.branch("Brfalse", "hero_end")
-        g.label("hero_scan_only")
         g.ldc_i4(0); g.stloc(L["cd_cnt"])
         g.ldc_i4(0); g.emit("Stsfld", f_has_host)
         g.emit("Ldnull"); g.emit("Stsfld", f_host_actor)
@@ -2864,19 +2866,20 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     # ---- Ve nut noi Ban Doi Do tron (anh Giap Ho Menh 1337 that cua game, mo/ro) ----
     bx_qs = ("sub", ("i", L["sw"]), 58.0)
     g.ldloc(L["oqswap"]); g.branch("Brfalse", "qswap_draw_done")
+    g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "qswap_draw_done")
     g.call(m_sbsys_has, 0); g.branch("Brfalse", "qswap_draw_done")
     g.call(m_sbsys_get, 0); g.stloc(L["sk_obj"])
     g.ldloc(L["sk_obj"]); g.branch("Brfalse", "qswap_draw_done")
     g.ldloc(L["sk_obj"]); g.call(m_bsys_eq, 1); g.stloc(L["eqsys"])
     g.ldloc(L["eqsys"]); g.branch("Brfalse", "qswap_draw_done")
-    # Lazy-load icon Giap Ho Menh (1337) 1 lan/tran
+    # Lazy-load icon Giap Ho Menh (1337) 1 lan/tran (GetEquipInfo la static 1 tham so!)
     g.emit("Ldsfld", f_ghm_tex); g.stloc(L["p_tex"])
     g.ldloc(L["p_tex"]); g.branch("Brfalse", "ghm_ic_try")
     g.ldloc(L["p_tex"]); g.call(m_obj_bool, 1); g.branch("Brtrue", "ghm_ic_ok")
     g.label("ghm_ic_try")
     g.emit("Ldsfld", f_ghm_try); g.ldloc(L["frame"]); g.emit("Sub"); g.ldc_i4(0); g.emit("Clt"); g.branch("Brfalse", "ghm_ic_ok")
     g.ldloc(L["frame"]); g.ldc_i4(90); g.emit("Add"); g.emit("Stsfld", f_ghm_try)
-    g.ldloc(L["eqsys"]); g.ldc_i4(1337); g.call(m_beq_info, 2); g.stloc(L["sk_obj"])
+    g.ldc_i4(1337); g.call(m_beq_info, 1); g.stloc(L["sk_obj"])
     g.ldloc(L["sk_obj"]); g.branch("Brfalse", "ghm_ic_ok")
     g.ldloc(L["sk_obj"]); g.emit("Ldfld", f_ceq_icon); g.stloc(L["sk_path"])
     g.ldloc(L["sk_path"]); g.branch("Brfalse", "ghm_ic_ok")
@@ -2928,6 +2931,7 @@ def add_koi_menu(b: ic.IFixBinary, tag: str = "esp21") -> None:
     g.label("qswap_draw_done")
 
     # ---- Ve nut noi Trung Tri tron (anh Trung Tri that cua game, bat=ro / tat=mo) ----
+    g.emit("Ldsfld", f_has_host); g.branch("Brfalse", "sm_btn_done")
     g.ldloc(L["esp"]); g.branch("Brtrue", "sm_btn_chk")
     g.ldloc(L["osmite"]); g.branch("Brfalse", "sm_btn_done")
     g.label("sm_btn_chk")
